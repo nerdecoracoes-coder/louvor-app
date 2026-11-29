@@ -75,3 +75,11 @@ jobs:
           q="select 'tabelas', count(*) from pg_tables where schemaname='public' union all select 'politicas RLS', count(*) from pg_policies where schemaname='public' union all select 'funcoes', count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' union all select 'gatilhos', count(*) from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and not t.tgisinternal union all select 'indices', count(*) from pg_indexes where schemaname='public' union all select 'tabelas com RLS ligado', count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and c.relrowsecurity union all select 'gatilhos em auth.users', count(*) from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='auth' and c.relname='users' and not t.tgisinternal order by 1"
           echo "--- ANTIGO"; psql "$OLD_DB_URL" -At -F ': ' -c "$q"
           echo "--- NOVO";   psql "$NEW_DB_URL" -At -F ': ' -c "$q"
+      - name: Copiar gatilhos de auth.users
+        if: ${{ inputs.modo == 'copiar' }}
+        run: |
+          set -e
+          psql "$OLD_DB_URL" -At -c "select pg_get_triggerdef(t.oid) from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='auth' and c.relname='users' and not t.tgisinternal" > gatilhos.sql
+          cat gatilhos.sql | sed 's/^CREATE TRIGGER \([^ ]*\) .*/gatilho: \1/'
+          while IFS= read -r def; do [ -n "$def" ] && psql "$NEW_DB_URL" -v ON_ERROR_STOP=1 -c "$def"; done < gatilhos.sql
+          psql "$NEW_DB_URL" -Atc "select 'gatilhos em auth.users no NOVO: ' || count(*) from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='auth' and c.relname='users' and not t.tgisinternal"
