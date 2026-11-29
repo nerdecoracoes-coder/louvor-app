@@ -1,0 +1,21 @@
+# Depois da migração: capas que vieram do Google Drive apontam para arquivos que ainda não existem no projeto novo.
+# Zerar o endereço faz a próxima verificação do Drive baixar e gravar cada capa de novo. Só mexe no banco NOVO.
+name: Refazer capas do Drive
+on:
+  workflow_dispatch:
+jobs:
+  capas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NEW_DB_URL: ${{ secrets.NEW_DB_URL }}
+    steps:
+      - name: Instalar cliente do Postgres 17
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+      - name: Zerar capas do Drive
+        run: |
+          psql "$NEW_DB_URL" -v ON_ERROR_STOP=1 -Atc "select 'capas do Drive a refazer: ' || count(*) from public.songs where cover_url like '%/object/public/media/%/drive-%'"
+          psql "$NEW_DB_URL" -v ON_ERROR_STOP=1 -Atc "update public.songs set cover_url = null where cover_url like '%/object/public/media/%/drive-%'" 
+          psql "$NEW_DB_URL" -Atc "select 'capas que sobraram (enviadas à mão): ' || count(*) from public.songs where cover_url is not null"
