@@ -1,0 +1,133 @@
+# EVOLUTE: copia o banco do projeto antigo para o projeto novo (a partir do antigo, que só é LIDO; nada é alterado nele).
+# Segredos: EVO_OLD_DB_URL (antigo) e EVO_NEW_DB_URL (novo), ambos "Session pooler" do Supabase.
+# Modos:  inventario = só confere e mostra o que existe (não copia);  copiar = cria a estrutura e copia os dados no projeto NOVO.
+name: Evolute - migrar banco para o projeto novo
+on:
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: "inventario (só conferir) ou copiar"
+        default: inventario
+        type: choice
+        options: [inventario, copiar]
+jobs:
+  migrar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      OLD_DB_URL: ${{ secrets.EVO_OLD_DB_URL }}
+      NEW_DB_URL: ${{ secrets.EVO_NEW_DB_URL }}
+      PGCONNECT_TIMEOUT: 30
+    steps:
+      - name: Instalar cliente do Postgres 17
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+      - name: Conferir os dois bancos
+        run: |
+          set -e
+          test -n "$OLD_DB_URL" || { echo "Falta OLD_DB_URL"; exit 1; }
+          test -n "$NEW_DB_URL" || { echo "Falta NEW_DB_URL"; exit 1; }
+          echo "--- ANTIGO"; psql "$OLD_DB_URL" -Atc "select split_part(version(),' ',2) || ' | ' || pg_size_pretty(pg_database_size(current_database()))"
+          echo "--- NOVO";   psql "$NEW_DB_URL" -Atc "select split_part(version(),' ',2) || ' | ' || pg_size_pretty(pg_database_size(current_database()))"
+          echo "tabelas em public no NOVO: $(psql "$NEW_DB_URL" -Atc "select count(*) from information_schema.tables where table_schema='public'")"
+          echo "--- extensoes no ANTIGO"; psql "$OLD_DB_URL" -Atc "select extname from pg_extension order by 1" | tr '\n' ' '; echo
+          echo "--- extensoes no NOVO";   psql "$NEW_DB_URL" -Atc "select extname from pg_extension order by 1" | tr '\n' ' '; echo
+          echo "--- Storage (buckets: arquivos, tamanho)"
+          psql "$OLD_DB_URL" -Atc "select b.id || ' (' || case when b.public then 'publico' else 'privado' end || '): ' || count(o.id) || ' arquivos, ' || pg_size_pretty(coalesce(sum((o.metadata->>'size')::bigint),0)) from storage.buckets b left join storage.objects o on o.bucket_id=b.id group by b.id, b.public order by 1"
+          echo "--- agendamentos (cron) no ANTIGO"; psql "$OLD_DB_URL" -Atc "select jobname || ' | ' || schedule || ' | ativo=' || active from cron.job order by 1"
+          echo "--- tabelas maiores em public"; psql "$OLD_DB_URL" -Atc "select relname || ': ' || n_live_tup || ' linhas' from pg_stat_user_tables where schemaname='public' order by n_live_tup desc limit 8"
+          echo "--- usuarios: $(psql "$OLD_DB_URL" -Atc 'select count(*) from auth.users') | identidades: $(psql "$OLD_DB_URL" -Atc 'select count(*) from auth.identities')"
+      - name: Copiar estrutura e dados
+        if: ${{ inputs.modo == 'copiar' }}
+        run: |
+          set -e
+          test "$OLD_DB_URL" != "$NEW_DB_URL" || { echo "OLD e NEW são iguais; paro."; exit 1; }
+          # limpa restos de uma tentativa anterior SOMENTE no banco NOVO
+          psql "$NEW_DB_URL" -At <<'SQL'
+          do $$ declare r record; begin
+            for r in select tablename from pg_tables where schemaname='public' loop execute format('truncate table public.%I cascade', r.tablename); end loop;
+          end $$;
+          delete from auth.identities; delete from auth.users;
+          SQL
+          echo "== extensoes no NOVO"
+          for e in $(psql "$OLD_DB_URL" -Atc "select extname from pg_extension where extname not in ('plpgsql','pg_stat_statements','pgcrypto','uuid-ossp','supabase_vault')"); do
+            if [ "$e" = pg_cron ]; then psql "$NEW_DB_URL" -v ON_ERROR_STOP=1 -c "create extension if not exists pg_cron"; else psql "$NEW_DB_URL" -v ON_ERROR_STOP=1 -c "create extension if not exists \"$e\" with schema extensions"; fi
+          done
+          mkdir -p /tmp/mig && cd /tmp/mig
+          echo "== estrutura (public)"
+          pg_dump "$OLD_DB_URL" --schema=public --schema-only --no-owner -f estrutura.sql
+          echo "== dados (auth: usuarios e identidades)"
+          pg_dump "$OLD_DB_URL" --data-only --no-owner --table=auth.users --table=auth.identities -f dados-auth.sql
+          echo "== dados (public)"
+          pg_dump "$OLD_DB_URL" --schema=public --data-only --no-owner -f dados-public.sql
+          ls -la
+          echo "== restaurando no NOVO"
+          # estrutura: erros de "default privileges" e "schema public already exists" são normais (o Supabase já os cria)
+          psql "$NEW_DB_URL" -v ON_ERROR_STOP=0 -f estrutura.sql 2>&1 | grep -iE "error|erro" | grep -vE "default privileges|already exists" | sort | uniq -c | head -30 || true
+          # dados: uma única transação, sem checar chaves entre tabelas durante a carga (como o pg_dump faria como superusuário)
+          { echo "set session_replication_role = replica;"; cat dados-auth.sql dados-public.sql; } > dados-tudo.sql
+          psql "$NEW_DB_URL" -v ON_ERROR_STOP=1 --single-transaction -f dados-tudo.sql >/dev/null
+          echo "== conferência (antigo x novo): linhas por tabela de public + usuários"
+          bad=0
+          for t in $(psql "$OLD_DB_URL" -Atc "select quote_ident(tablename) from pg_tables where schemaname='public' order by 1"); do
+            a=$(psql "$OLD_DB_URL" -Atc "select count(*) from public.$t"); b=$(psql "$NEW_DB_URL" -Atc "select count(*) from public.$t")
+            echo "public.$t  antigo=$a  novo=$b"; [ "$a" = "$b" ] || bad=1
+          done
+          for t in auth.users auth.identities; do echo "$t  antigo=$(psql "$OLD_DB_URL" -Atc "select count(*) from $t")  novo=$(psql "$NEW_DB_URL" -Atc "select count(*) from $t")"; done
+          [ "$bad" = 0 ] || { echo "ATENÇÃO: contagens diferentes"; exit 1; }
+      - name: Comparar estrutura (antigo x novo)
+        run: |
+          q="select 'tabelas', count(*) from pg_tables where schemaname='public' union all select 'politicas RLS', count(*) from pg_policies where schemaname='public' union all select 'funcoes', count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' union all select 'gatilhos', count(*) from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and not t.tgisinternal union all select 'indices', count(*) from pg_indexes where schemaname='public' union all select 'tabelas com RLS ligado', count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and c.relrowsecurity union all select 'gatilhos em auth.users', count(*) from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='auth' and c.relname='users' and not t.tgisinternal order by 1"
+          echo "--- ANTIGO"; psql "$OLD_DB_URL" -At -F ': ' -c "$q"
+          echo "--- NOVO";   psql "$NEW_DB_URL" -At -F ': ' -c "$q"
+      - name: Copiar gatilhos de auth.users
+        if: ${{ inputs.modo == 'copiar' }}
+        run: |
+          set -e
+          psql "$OLD_DB_URL" -At -c "select pg_get_triggerdef(t.oid) from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='auth' and c.relname='users' and not t.tgisinternal" > gatilhos.sql
+          cat gatilhos.sql | sed 's/^CREATE TRIGGER \([^ ]*\) .*/gatilho: \1/'
+          while IFS= read -r def; do [ -n "$def" ] && psql "$NEW_DB_URL" -v ON_ERROR_STOP=1 -c "$def"; done < gatilhos.sql
+          psql "$NEW_DB_URL" -Atc "select 'gatilhos em auth.users no NOVO: ' || count(*) from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='auth' and c.relname='users' and not t.tgisinternal"
+      - name: Pastas e regras do Storage
+        if: ${{ inputs.modo == 'copiar' }}
+        run: |
+          set -e
+          test "$OLD_DB_URL" != "$NEW_DB_URL"
+          psql "$OLD_DB_URL" -At -c "select format('insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types) values (%L,%L,%L::boolean,%s,%L) on conflict (id) do update set public=excluded.public, file_size_limit=excluded.file_size_limit, allowed_mime_types=excluded.allowed_mime_types;', id, name, public, coalesce(file_size_limit::text,'null'), allowed_mime_types) from storage.buckets" > buckets.sql
+          sed -i "s/,'{\(.*\)}');/,'{\1}');/; s/,NULL);/,null);/" buckets.sql
+          psql "$NEW_DB_URL" -v ON_ERROR_STOP=1 -f buckets.sql
+          psql "$OLD_DB_URL" -At -c "select 'drop policy if exists ' || quote_ident(policyname) || ' on storage.objects; create policy ' || quote_ident(policyname) || ' on storage.objects as ' || permissive || ' for ' || cmd || ' to ' || array_to_string(roles, ',') || coalesce(' using (' || qual || ')', '') || coalesce(' with check (' || with_check || ')', '') || ';' from pg_policies where schemaname='storage' and tablename='objects'" > storage-policies.sql
+          echo "regras do Storage: $(wc -l < storage-policies.sql)"
+          psql "$NEW_DB_URL" -v ON_ERROR_STOP=1 -f storage-policies.sql >/dev/null
+          psql "$NEW_DB_URL" -Atc "select 'buckets no NOVO: ' || string_agg(id || '(' || case when public then 'publico' else 'privado' end || ')', ', ') from storage.buckets"
+      - name: Agendamentos (cron), apontando para o projeto novo
+        if: ${{ inputs.modo == 'copiar' }}
+        run: |
+          set -e
+          OLD_REF=$(printf '%s' "$OLD_DB_URL" | sed -n 's#^postgres\(ql\)\?://postgres\.\([a-z0-9]*\):.*#\2#p')
+          NEW_REF=$(printf '%s' "$NEW_DB_URL" | sed -n 's#^postgres\(ql\)\?://postgres\.\([a-z0-9]*\):.*#\2#p')
+          test -n "$OLD_REF" && test -n "$NEW_REF" && test "$OLD_REF" != "$NEW_REF"
+          echo "de $OLD_REF para $NEW_REF"
+          if [ "$(psql "$OLD_DB_URL" -Atc "select to_regclass('cron.job') is not null")" != t ]; then echo "sem agendamentos no antigo"; exit 0; fi
+          psql "$OLD_DB_URL" -At -F '|' -c "select jobname, schedule from cron.job order by jobname" > jobs.txt
+          test -s jobs.txt || { echo "sem agendamentos no antigo"; exit 0; }
+          psql "$NEW_DB_URL" -Atc "create extension if not exists pg_cron" >/dev/null
+          while IFS='|' read -r name sched; do
+            cmd=$(psql "$OLD_DB_URL" -At -c "select command from cron.job where jobname = '$name'" | sed "s/$OLD_REF/$NEW_REF/g")
+            # menos tráfego: a verificação do Drive passa de 5 para 15 minutos
+            [ "$name" = "louvor-drive-sync" ] && [ "$sched" = "*/5 * * * *" ] && sched="*/15 * * * *"
+            printf '%s\n' "select cron.unschedule(jobname) from cron.job where jobname = :'n';" "select cron.schedule(:'n', :'s', :'c');" | psql "$NEW_DB_URL" -v ON_ERROR_STOP=1 -v n="$name" -v s="$sched" -v c="$cmd" -At >/dev/null
+            echo "agendado: $name ($sched)"
+          done < jobs.txt
+          psql "$NEW_DB_URL" -Atc "select 'agendamentos no NOVO: ' || count(*) from cron.job"
+          psql "$NEW_DB_URL" -Atc "select count(*) || ' comandos ainda citam o projeto antigo' from cron.job where command like '%$OLD_REF%'"
+      - name: Copiar lista de tabelas do tempo real
+        if: ${{ inputs.modo == 'copiar' }}
+        run: |
+          set -e
+          T=$(psql "$OLD_DB_URL" -Atc "select string_agg(format('%I.%I', schemaname, tablename), ', ') from pg_publication_tables where pubname='supabase_realtime'")
+          echo "tabelas: $T"
+          test -n "$T" || { echo "sem tabelas no tempo real do antigo"; exit 0; }
+          psql "$NEW_DB_URL" -v ON_ERROR_STOP=1 -c "do \$\$ begin if not exists (select 1 from pg_publication where pubname='supabase_realtime') then create publication supabase_realtime; end if; end \$\$" -c "alter publication supabase_realtime add table $T"
+          psql "$NEW_DB_URL" -Atc "select 'no NOVO: ' || string_agg(tablename, ', ' order by tablename) from pg_publication_tables where pubname='supabase_realtime'"
