@@ -43,6 +43,8 @@ jobs:
         run: |
           set -e
           psql "$NEW_DB_URL" -Atc "select 1 from public.org_members limit 1" >/dev/null 2>&1 && { echo "O banco NOVO já tem dados do Somos; paro aqui para não duplicar."; exit 1; } || true
+          echo "== extensoes no NOVO"
+          psql "$NEW_DB_URL" -v ON_ERROR_STOP=1 -c "create extension if not exists fuzzystrmatch with schema extensions" -c "create extension if not exists unaccent with schema extensions" -c "create extension if not exists pg_net with schema extensions" -c "create extension if not exists pg_cron"
           mkdir -p /tmp/mig && cd /tmp/mig
           echo "== estrutura (public)"
           pg_dump "$OLD_DB_URL" --schema=public --schema-only --no-owner -f estrutura.sql
