@@ -1,0 +1,36 @@
+# Mostra só as partes NÃO secretas dos endereços salvos (usuário, servidor, porta, banco, tamanho e tipo de caracteres da senha). Não mostra a senha.
+name: Diagnosticar endereços do Evolute
+on:
+  workflow_dispatch:
+jobs:
+  ver:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      EVO_OLD_DB_URL: ${{ secrets.EVO_OLD_DB_URL }}
+      EVO_NEW_DB_URL: ${{ secrets.EVO_NEW_DB_URL }}
+    steps:
+      - name: Analisar
+        run: |
+          python3 - <<'PY'
+          import os, re
+          from urllib.parse import urlsplit, unquote
+          for nome in ("EVO_OLD_DB_URL", "EVO_NEW_DB_URL"):
+              v = os.environ.get(nome, "")
+              print(f"== {nome}")
+              if not v: print("   VAZIO (segredo não existe)"); continue
+              raw = v
+              print(f"   espaços/quebras de linha nas pontas: {'SIM' if raw != raw.strip() else 'não'}")
+              v = raw.strip()
+              print(f"   começa com: {v.split('://')[0]}://")
+              m = re.match(r'^[a-z]+://([^:@/]*):(.*)@([^@/]+)/(.*)$', v, re.S)
+              if not m: print("   formato fora do padrão usuario:senha@servidor/banco"); continue
+              user, pw, host, db = m.groups()
+              print(f"   usuário: {user}")
+              print(f"   servidor: {host}")
+              print(f"   banco: {db}")
+              print(f"   tamanho da senha: {len(pw)}")
+              print(f"   senha só letras/números: {'sim' if re.fullmatch(r'[A-Za-z0-9]+', pw) else 'NÃO'}")
+              print(f"   senha com colchetes [ ]: {'SIM (esqueceu de tirar)' if '[' in pw or ']' in pw else 'não'}")
+              print(f"   senha com @ # / : ? %: {'SIM' if re.search(r'[@#/:?%]', pw) else 'não'}")
+          PY
