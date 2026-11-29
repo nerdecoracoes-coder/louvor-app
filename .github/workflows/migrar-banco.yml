@@ -1,0 +1,62 @@
+# Copia o banco do projeto antigo para o projeto novo (a partir do antigo, que só é LIDO; nada é alterado nele).
+# Segredos: OLD_DB_URL (antigo) e NEW_DB_URL (novo), ambos "Session pooler" do Supabase.
+# Modos:  inventario = só confere e mostra o que existe (não copia);  copiar = cria a estrutura e copia os dados no projeto NOVO.
+name: Migrar banco para o projeto novo
+on:
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: "inventario (só conferir) ou copiar"
+        default: inventario
+        type: choice
+        options: [inventario, copiar]
+jobs:
+  migrar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      OLD_DB_URL: ${{ secrets.OLD_DB_URL }}
+      NEW_DB_URL: ${{ secrets.NEW_DB_URL }}
+      PGCONNECT_TIMEOUT: 30
+    steps:
+      - name: Instalar cliente do Postgres 17
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+      - name: Conferir os dois bancos
+        run: |
+          set -e
+          test -n "$OLD_DB_URL" || { echo "Falta OLD_DB_URL"; exit 1; }
+          test -n "$NEW_DB_URL" || { echo "Falta NEW_DB_URL"; exit 1; }
+          echo "--- ANTIGO"; psql "$OLD_DB_URL" -Atc "select split_part(version(),' ',2) || ' | ' || pg_size_pretty(pg_database_size(current_database()))"
+          echo "--- NOVO";   psql "$NEW_DB_URL" -Atc "select split_part(version(),' ',2) || ' | ' || pg_size_pretty(pg_database_size(current_database()))"
+          echo "tabelas em public no NOVO: $(psql "$NEW_DB_URL" -Atc "select count(*) from information_schema.tables where table_schema='public'")"
+          echo "--- extensoes no ANTIGO"; psql "$OLD_DB_URL" -Atc "select extname from pg_extension order by 1" | tr '\n' ' '; echo
+          echo "--- extensoes no NOVO";   psql "$NEW_DB_URL" -Atc "select extname from pg_extension order by 1" | tr '\n' ' '; echo
+          echo "--- Storage (buckets: arquivos, tamanho)"
+          psql "$OLD_DB_URL" -Atc "select b.id || ' (' || case when b.public then 'publico' else 'privado' end || '): ' || count(o.id) || ' arquivos, ' || pg_size_pretty(coalesce(sum((o.metadata->>'size')::bigint),0)) from storage.buckets b left join storage.objects o on o.bucket_id=b.id group by b.id, b.public order by 1"
+          echo "--- agendamentos (cron) no ANTIGO"; psql "$OLD_DB_URL" -Atc "select jobname || ' | ' || schedule || ' | ativo=' || active from cron.job order by 1"
+          echo "--- tabelas maiores em public"; psql "$OLD_DB_URL" -Atc "select relname || ': ' || n_live_tup || ' linhas' from pg_stat_user_tables where schemaname='public' order by n_live_tup desc limit 8"
+          echo "--- usuarios: $(psql "$OLD_DB_URL" -Atc 'select count(*) from auth.users') | identidades: $(psql "$OLD_DB_URL" -Atc 'select count(*) from auth.identities')"
+      - name: Copiar estrutura e dados
+        if: ${{ inputs.modo == 'copiar' }}
+        run: |
+          set -e
+          psql "$NEW_DB_URL" -Atc "select 1 from public.org_members limit 1" >/dev/null 2>&1 && { echo "O banco NOVO já tem dados do Somos; paro aqui para não duplicar."; exit 1; } || true
+          mkdir -p /tmp/mig && cd /tmp/mig
+          echo "== estrutura (public)"
+          pg_dump "$OLD_DB_URL" --schema=public --schema-only --no-owner -f estrutura.sql
+          echo "== dados (auth: usuarios e identidades)"
+          pg_dump "$OLD_DB_URL" --data-only --no-owner --table=auth.users --table=auth.identities -f dados-auth.sql
+          echo "== dados (public)"
+          pg_dump "$OLD_DB_URL" --schema=public --data-only --no-owner -f dados-public.sql
+          ls -la
+          echo "== restaurando no NOVO"
+          export PGOPTIONS='-c session_replication_role=replica'
+          psql "$NEW_DB_URL" -v ON_ERROR_STOP=0 -f estrutura.sql 2>&1 | grep -iE "error|erro" | sort | uniq -c | head -30 || true
+          psql "$NEW_DB_URL" -v ON_ERROR_STOP=1 -f dados-auth.sql >/dev/null
+          psql "$NEW_DB_URL" -v ON_ERROR_STOP=1 -f dados-public.sql >/dev/null
+          echo "== conferência (antigo x novo)"
+          for t in public.songs public.org_members public.organizations auth.users auth.identities; do
+            echo "$t  antigo=$(psql "$OLD_DB_URL" -Atc "select count(*) from $t")  novo=$(psql "$NEW_DB_URL" -Atc "select count(*) from $t")"
+          done
