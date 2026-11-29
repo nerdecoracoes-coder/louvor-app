@@ -1,0 +1,23 @@
+# Configura o login (Authentication → URL Configuration) do projeto indicado em NEW_DB_URL. Usa SUPABASE_ACCESS_TOKEN.
+name: Configurar login do projeto novo
+on:
+  workflow_dispatch:
+jobs:
+  login:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Endereços de retorno
+        env:
+          TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          NEW_DB_URL: ${{ secrets.NEW_DB_URL }}
+        run: |
+          set -e
+          REF=$(printf '%s' "$NEW_DB_URL" | sed -n 's#^postgres\(ql\)\?://postgres\.\([a-z0-9]*\):.*#\2#p')
+          test -n "$REF"
+          echo "Projeto: $REF"
+          code=$(curl -sS -o resp.json -w '%{http_code}' -X PATCH "https://api.supabase.com/v1/projects/$REF/config/auth" \
+            -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+            -d '{"site_url":"https://somos-20g.pages.dev/","uri_allow_list":"https://somos-20g.pages.dev/**,https://palco-avj.pages.dev/**"}')
+          echo "HTTP $code"
+          python3 -c "import json;d=json.load(open('resp.json'));print({k:d.get(k) for k in ('site_url','uri_allow_list','mailer_autoconfirm','disable_signup','external_email_enabled')} if isinstance(d,dict) else d)"
