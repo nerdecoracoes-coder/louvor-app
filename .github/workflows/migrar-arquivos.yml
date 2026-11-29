@@ -1,0 +1,75 @@
+# Copia as imagens públicas (bucket "media": fotos de perfil, capas) do projeto antigo para o novo e troca os endereços gravados no banco.
+# O projeto antigo só é lido. Segredos: OLD_DB_URL, NEW_DB_URL, SUPABASE_ACCESS_TOKEN (da conta nova).
+name: Migrar imagens e endereços
+on:
+  workflow_dispatch:
+jobs:
+  arquivos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      OLD_DB_URL: ${{ secrets.OLD_DB_URL }}
+      NEW_DB_URL: ${{ secrets.NEW_DB_URL }}
+      TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PGCONNECT_TIMEOUT: 30
+    steps:
+      - name: Instalar cliente do Postgres 17
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+      - name: Copiar arquivos do bucket media
+        run: |
+          set -e
+          export OLD_REF=$(printf '%s' "$OLD_DB_URL" | sed -n 's#^postgres\(ql\)\?://postgres\.\([a-z0-9]*\):.*#\2#p')
+          export NEW_REF=$(printf '%s' "$NEW_DB_URL" | sed -n 's#^postgres\(ql\)\?://postgres\.\([a-z0-9]*\):.*#\2#p')
+          test -n "$OLD_REF" && test -n "$NEW_REF" && test "$OLD_REF" != "$NEW_REF"
+          # chave de serviço do projeto NOVO (lida pela API de gerenciamento; não aparece no log)
+          KEY=$(curl -sS "https://api.supabase.com/v1/projects/$NEW_REF/api-keys?reveal=true" -H "Authorization: Bearer $TOKEN" | python3 -c "import json,sys; d=json.load(sys.stdin); print(next(k['api_key'] for k in d if k.get('name')=='service_role'))")
+          echo "::add-mask::$KEY"
+          export KEY
+          psql "$OLD_DB_URL" -At -F $'\t' -c "select name, coalesce(metadata->>'mimetype','application/octet-stream') from storage.objects where bucket_id='media' order by name" > lista.tsv
+          echo "arquivos a copiar: $(wc -l < lista.tsv)"
+          python3 - <<'PY'
+          import os, urllib.request, urllib.parse, sys
+          old, new, key = os.environ["OLD_REF"], os.environ["NEW_REF"], os.environ["KEY"]
+          ok = fail = 0
+          first_err = None
+          for line in open("lista.tsv", encoding="utf-8"):
+              name, mime = line.rstrip("\n").split("\t")
+              q = "/".join(urllib.parse.quote(p, safe="") for p in name.split("/"))
+              try:
+                  data = urllib.request.urlopen(f"https://{old}.supabase.co/storage/v1/object/public/media/{q}", timeout=60).read()
+                  req = urllib.request.Request(f"https://{new}.supabase.co/storage/v1/object/media/{q}", data=data, method="POST",
+                      headers={"Authorization": f"Bearer {key}", "apikey": key, "Content-Type": mime, "x-upsert": "true"})
+                  urllib.request.urlopen(req, timeout=60).read()
+                  ok += 1
+              except Exception as e:
+                  fail += 1
+                  if first_err is None: first_err = f"{name}: {e}"
+          print(f"copiados: {ok}  falharam: {fail}")
+          if first_err: print("primeiro erro:", first_err)
+          PY
+      - name: Trocar endereços antigos pelos novos no banco
+        run: |
+          set -e
+          OLD_REF=$(printf '%s' "$OLD_DB_URL" | sed -n 's#^postgres\(ql\)\?://postgres\.\([a-z0-9]*\):.*#\2#p')
+          NEW_REF=$(printf '%s' "$NEW_DB_URL" | sed -n 's#^postgres\(ql\)\?://postgres\.\([a-z0-9]*\):.*#\2#p')
+          psql "$NEW_DB_URL" -v ON_ERROR_STOP=1 -v old="$OLD_REF" -v new="$NEW_REF" <<'SQL'
+          set session_replication_role = replica;
+          do $$
+          declare r record; n bigint; total bigint := 0;
+          begin
+            for r in select c.table_name, c.column_name, c.data_type from information_schema.columns c
+                     join information_schema.tables t on t.table_schema=c.table_schema and t.table_name=c.table_name and t.table_type='BASE TABLE'
+                     where c.table_schema='public' and c.data_type in ('text','character varying','jsonb') loop
+              if r.data_type = 'jsonb' then
+                execute format('update public.%I set %I = replace(%I::text, %L, %L)::jsonb where %I::text like %L', r.table_name, r.column_name, r.column_name, :'old', :'new', r.column_name, '%'||:'old'||'%');
+              else
+                execute format('update public.%I set %I = replace(%I, %L, %L) where %I like %L', r.table_name, r.column_name, r.column_name, :'old', :'new', r.column_name, '%'||:'old'||'%');
+              end if;
+              get diagnostics n = row_count;
+              if n > 0 then raise notice 'public.%.%: % linhas', r.table_name, r.column_name, n; total := total + n; end if;
+            end loop;
+            raise notice 'total de linhas ajustadas: %', total;
+          end $$;
+          SQL
