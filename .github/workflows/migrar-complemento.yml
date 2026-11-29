@@ -39,7 +39,7 @@ jobs:
             cmd=$(psql "$OLD_DB_URL" -At -c "select command from cron.job where jobname = '$name'" | sed "s/$OLD_REF/$NEW_REF/g")
             # menos tráfego: a verificação do Drive passa de 5 para 15 minutos
             [ "$name" = "louvor-drive-sync" ] && [ "$sched" = "*/5 * * * *" ] && sched="*/15 * * * *"
-            psql "$NEW_DB_URL" -v ON_ERROR_STOP=1 -v n="$name" -v s="$sched" -v c="$cmd" -At -c "select cron.unschedule(jobname) from cron.job where jobname = :'n'" -c "select cron.schedule(:'n', :'s', :'c')" >/dev/null
+            printf '%s\n' "select cron.unschedule(jobname) from cron.job where jobname = :'n';" "select cron.schedule(:'n', :'s', :'c');" | psql "$NEW_DB_URL" -v ON_ERROR_STOP=1 -v n="$name" -v s="$sched" -v c="$cmd" -At >/dev/null
             echo "agendado: $name ($sched)"
           done < jobs.txt
           psql "$NEW_DB_URL" -Atc "select 'agendamentos no NOVO: ' || count(*) from cron.job"
