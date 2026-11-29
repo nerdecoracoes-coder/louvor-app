@@ -1,0 +1,37 @@
+# Auditoria SOMENTE LEITURA: compara o que existe no banco antigo e no novo, além de tabelas e dados.
+name: Auditar migração
+on:
+  workflow_dispatch:
+jobs:
+  auditar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      OLD_DB_URL: ${{ secrets.OLD_DB_URL }}
+      NEW_DB_URL: ${{ secrets.NEW_DB_URL }}
+    steps:
+      - name: Instalar cliente do Postgres 17
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+      - name: Comparar
+        run: |
+          q() { psql "$1" -At -F ' | ' -c "$2"; }
+          run() { echo "### $1"; echo "-- antigo"; q "$OLD_DB_URL" "$2" | sed 's/^/   /'; echo "-- novo"; q "$NEW_DB_URL" "$2" | sed 's/^/   /'; }
+          run "Publicação realtime (tabelas)" "select pubname || ': ' || count(*) from pg_publication_tables group by pubname order by 1"
+          run "Tabelas realtime (lista)" "select tablename from pg_publication_tables where pubname='supabase_realtime' order by 1"
+          run "Segredos no Vault" "select count(*) from vault.secrets"
+          run "Tabelas fora de public/auth/storage (schemas do app)" "select table_schema || '.' || table_name from information_schema.tables where table_schema not in ('public','auth','storage','pg_catalog','information_schema','extensions','realtime','vault','cron','net','graphql','graphql_public','supabase_functions','supabase_migrations','pgsodium','pgsodium_masks','_realtime','pgbouncer') order by 1"
+          run "Configurações por papel/banco" "select coalesce(r.rolname,'(db)') || ' ' || array_to_string(setconfig, ',') from pg_db_role_setting s left join pg_roles r on r.oid=s.setrole order by 1"
+          run "Linhas em storage.objects" "select bucket_id || ': ' || count(*) from storage.objects group by 1 order by 1"
+          run "Papéis personalizados" "select rolname from pg_roles where rolname !~ '^(pg_|supabase|authenticator|anon|authenticated|service_role|postgres|dashboard_user|pgbouncer|cli_login|pgsodium|supabase_)' order by 1"
+          run "Eventos (gatilhos de evento)" "select evtname from pg_event_trigger order by 1"
+          run "Views e views materializadas em public" "select count(*) from pg_views where schemaname='public' union all select count(*) from pg_matviews where schemaname='public'"
+          run "Sequências" "select count(*) from pg_sequences where schemaname='public'"
+          run "Linhas por tabela (diferenças)" "select 1 where false"
+          echo "### Contagem de linhas por tabela de public: só as que DIFEREM"
+          psql "$OLD_DB_URL" -At -c "select tablename from pg_tables where schemaname='public' order by 1" | while read t; do
+            a=$(psql "$OLD_DB_URL" -Atc "select count(*) from public.\"$t\""); b=$(psql "$NEW_DB_URL" -Atc "select count(*) from public.\"$t\"")
+            [ "$a" != "$b" ] && echo "   $t: antigo=$a novo=$b"
+          done
+          echo "   (fim da comparação)"
