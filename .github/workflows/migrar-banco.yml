@@ -42,7 +42,14 @@ jobs:
         if: ${{ inputs.modo == 'copiar' }}
         run: |
           set -e
-          psql "$NEW_DB_URL" -Atc "select 1 from public.org_members limit 1" >/dev/null 2>&1 && { echo "O banco NOVO já tem dados do Somos; paro aqui para não duplicar."; exit 1; } || true
+          test "$OLD_DB_URL" != "$NEW_DB_URL" || { echo "OLD e NEW são iguais; paro."; exit 1; }
+          # limpa restos de uma tentativa anterior SOMENTE no banco NOVO
+          psql "$NEW_DB_URL" -At <<'SQL'
+          do $$ declare r record; begin
+            for r in select tablename from pg_tables where schemaname='public' loop execute format('truncate table public.%I cascade', r.tablename); end loop;
+          end $$;
+          delete from auth.identities; delete from auth.users;
+          SQL
           echo "== extensoes no NOVO"
           psql "$NEW_DB_URL" -v ON_ERROR_STOP=1 -c "create extension if not exists fuzzystrmatch with schema extensions" -c "create extension if not exists unaccent with schema extensions" -c "create extension if not exists pg_net with schema extensions" -c "create extension if not exists pg_cron"
           mkdir -p /tmp/mig && cd /tmp/mig
@@ -54,10 +61,11 @@ jobs:
           pg_dump "$OLD_DB_URL" --schema=public --data-only --no-owner -f dados-public.sql
           ls -la
           echo "== restaurando no NOVO"
-          export PGOPTIONS='-c session_replication_role=replica'
-          psql "$NEW_DB_URL" -v ON_ERROR_STOP=0 -f estrutura.sql 2>&1 | grep -iE "error|erro" | sort | uniq -c | head -30 || true
-          psql "$NEW_DB_URL" -v ON_ERROR_STOP=1 -f dados-auth.sql >/dev/null
-          psql "$NEW_DB_URL" -v ON_ERROR_STOP=1 -f dados-public.sql >/dev/null
+          # estrutura: erros de "default privileges" e "schema public already exists" são normais (o Supabase já os cria)
+          psql "$NEW_DB_URL" -v ON_ERROR_STOP=0 -f estrutura.sql 2>&1 | grep -iE "error|erro" | grep -vE "default privileges|already exists" | sort | uniq -c | head -30 || true
+          # dados: uma única transação, sem checar chaves entre tabelas durante a carga (como o pg_dump faria como superusuário)
+          { echo "set session_replication_role = replica;"; cat dados-auth.sql dados-public.sql; } > dados-tudo.sql
+          psql "$NEW_DB_URL" -v ON_ERROR_STOP=1 --single-transaction -f dados-tudo.sql >/dev/null
           echo "== conferência (antigo x novo)"
           for t in public.songs public.org_members public.organizations auth.users auth.identities; do
             echo "$t  antigo=$(psql "$OLD_DB_URL" -Atc "select count(*) from $t")  novo=$(psql "$NEW_DB_URL" -Atc "select count(*) from $t")"
