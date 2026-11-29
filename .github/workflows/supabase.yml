@@ -20,6 +20,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
         with: { version: latest }
+      - name: Descobrir o projeto (pelo endereço do banco novo, quando existir)
+        env:
+          NEW_DB_URL: ${{ secrets.NEW_DB_URL }}
+        run: |
+          if [ -n "$NEW_DB_URL" ]; then
+            REF=$(printf '%s' "$NEW_DB_URL" | sed -n 's#^postgres\(ql\)\?://postgres\.\([a-z0-9]*\):.*#\2#p')
+            test -n "$REF" && echo "PROJECT_REF=$REF" >> "$GITHUB_ENV" && echo "Projeto: $REF"
+          fi
       - name: Secrets das funções
         env:
           GOOGLE_SERVICE_ACCOUNT: ${{ secrets.GOOGLE_SERVICE_ACCOUNT }}

@@ -1,0 +1,46 @@
+# Segunda parte da migração, no banco NOVO: pastas do Storage, regras do Storage e agendamentos (cron). O banco antigo só é lido.
+name: Migrar Storage e agendamentos
+on:
+  workflow_dispatch:
+jobs:
+  complemento:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      OLD_DB_URL: ${{ secrets.OLD_DB_URL }}
+      NEW_DB_URL: ${{ secrets.NEW_DB_URL }}
+      PGCONNECT_TIMEOUT: 30
+    steps:
+      - name: Instalar cliente do Postgres 17
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+      - name: Pastas e regras do Storage
+        run: |
+          set -e
+          test "$OLD_DB_URL" != "$NEW_DB_URL"
+          psql "$OLD_DB_URL" -At -c "select format('insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types) values (%L,%L,%s,%s,%L) on conflict (id) do update set public=excluded.public, file_size_limit=excluded.file_size_limit, allowed_mime_types=excluded.allowed_mime_types;', id, name, public, coalesce(file_size_limit::text,'null'), allowed_mime_types) from storage.buckets" > buckets.sql
+          sed -i "s/,'{\(.*\)}');/,'{\1}');/; s/,NULL);/,null);/" buckets.sql
+          psql "$NEW_DB_URL" -v ON_ERROR_STOP=1 -f buckets.sql
+          psql "$OLD_DB_URL" -At -c "select 'drop policy if exists ' || quote_ident(policyname) || ' on storage.objects; create policy ' || quote_ident(policyname) || ' on storage.objects as ' || permissive || ' for ' || cmd || ' to ' || array_to_string(roles, ',') || coalesce(' using (' || qual || ')', '') || coalesce(' with check (' || with_check || ')', '') || ';' from pg_policies where schemaname='storage' and tablename='objects'" > storage-policies.sql
+          echo "regras do Storage: $(wc -l < storage-policies.sql)"
+          psql "$NEW_DB_URL" -v ON_ERROR_STOP=1 -f storage-policies.sql >/dev/null
+          psql "$NEW_DB_URL" -Atc "select 'buckets no NOVO: ' || string_agg(id || '(' || case when public then 'publico' else 'privado' end || ')', ', ') from storage.buckets"
+      - name: Agendamentos (cron), apontando para o projeto novo
+        run: |
+          set -e
+          OLD_REF=$(printf '%s' "$OLD_DB_URL" | sed -n 's#^postgres\(ql\)\?://postgres\.\([a-z0-9]*\):.*#\2#p')
+          NEW_REF=$(printf '%s' "$NEW_DB_URL" | sed -n 's#^postgres\(ql\)\?://postgres\.\([a-z0-9]*\):.*#\2#p')
+          test -n "$OLD_REF" && test -n "$NEW_REF" && test "$OLD_REF" != "$NEW_REF"
+          echo "de $OLD_REF para $NEW_REF"
+          psql "$OLD_DB_URL" -At -F '|' -c "select jobname, schedule from cron.job order by jobname" > jobs.txt
+          psql "$NEW_DB_URL" -Atc "create extension if not exists pg_cron" >/dev/null
+          while IFS='|' read -r name sched; do
+            cmd=$(psql "$OLD_DB_URL" -At -c "select command from cron.job where jobname = '$name'" | sed "s/$OLD_REF/$NEW_REF/g")
+            # menos tráfego: a verificação do Drive passa de 5 para 15 minutos
+            [ "$name" = "louvor-drive-sync" ] && [ "$sched" = "*/5 * * * *" ] && sched="*/15 * * * *"
+            psql "$NEW_DB_URL" -v ON_ERROR_STOP=1 -v n="$name" -v s="$sched" -v c="$cmd" -At -c "select cron.unschedule(jobname) from cron.job where jobname = :'n'" -c "select cron.schedule(:'n', :'s', :'c')" >/dev/null
+            echo "agendado: $name ($sched)"
+          done < jobs.txt
+          psql "$NEW_DB_URL" -Atc "select 'agendamentos no NOVO: ' || count(*) from cron.job"
+          psql "$NEW_DB_URL" -Atc "select count(*) || ' comandos ainda citam o projeto antigo' from cron.job where command like '%$OLD_REF%'"
