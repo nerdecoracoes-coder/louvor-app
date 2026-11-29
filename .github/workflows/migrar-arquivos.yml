@@ -56,6 +56,7 @@ jobs:
           NEW_REF=$(printf '%s' "$NEW_DB_URL" | sed -n 's#^postgres\(ql\)\?://postgres\.\([a-z0-9]*\):.*#\2#p')
           psql "$NEW_DB_URL" -v ON_ERROR_STOP=1 -v old="$OLD_REF" -v new="$NEW_REF" <<'SQL'
           set session_replication_role = replica;
+          select set_config('mig.old', :'old', false), set_config('mig.new', :'new', false) \gset
           do $$
           declare r record; n bigint; total bigint := 0;
           begin
@@ -63,9 +64,9 @@ jobs:
                      join information_schema.tables t on t.table_schema=c.table_schema and t.table_name=c.table_name and t.table_type='BASE TABLE'
                      where c.table_schema='public' and c.data_type in ('text','character varying','jsonb') loop
               if r.data_type = 'jsonb' then
-                execute format('update public.%I set %I = replace(%I::text, %L, %L)::jsonb where %I::text like %L', r.table_name, r.column_name, r.column_name, :'old', :'new', r.column_name, '%'||:'old'||'%');
+                execute format('update public.%I set %I = replace(%I::text, %L, %L)::jsonb where %I::text like %L', r.table_name, r.column_name, r.column_name, current_setting('mig.old'), current_setting('mig.new'), r.column_name, '%'||current_setting('mig.old')||'%');
               else
-                execute format('update public.%I set %I = replace(%I, %L, %L) where %I like %L', r.table_name, r.column_name, r.column_name, :'old', :'new', r.column_name, '%'||:'old'||'%');
+                execute format('update public.%I set %I = replace(%I, %L, %L) where %I like %L', r.table_name, r.column_name, r.column_name, current_setting('mig.old'), current_setting('mig.new'), r.column_name, '%'||current_setting('mig.old')||'%');
               end if;
               get diagnostics n = row_count;
               if n > 0 then raise notice 'public.%.%: % linhas', r.table_name, r.column_name, n; total := total + n; end if;
