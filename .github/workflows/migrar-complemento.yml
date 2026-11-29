@@ -19,7 +19,7 @@ jobs:
         run: |
           set -e
           test "$OLD_DB_URL" != "$NEW_DB_URL"
-          psql "$OLD_DB_URL" -At -c "select format('insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types) values (%L,%L,%s,%s,%L) on conflict (id) do update set public=excluded.public, file_size_limit=excluded.file_size_limit, allowed_mime_types=excluded.allowed_mime_types;', id, name, public, coalesce(file_size_limit::text,'null'), allowed_mime_types) from storage.buckets" > buckets.sql
+          psql "$OLD_DB_URL" -At -c "select format('insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types) values (%L,%L,%L::boolean,%s,%L) on conflict (id) do update set public=excluded.public, file_size_limit=excluded.file_size_limit, allowed_mime_types=excluded.allowed_mime_types;', id, name, public, coalesce(file_size_limit::text,'null'), allowed_mime_types) from storage.buckets" > buckets.sql
           sed -i "s/,'{\(.*\)}');/,'{\1}');/; s/,NULL);/,null);/" buckets.sql
           psql "$NEW_DB_URL" -v ON_ERROR_STOP=1 -f buckets.sql
           psql "$OLD_DB_URL" -At -c "select 'drop policy if exists ' || quote_ident(policyname) || ' on storage.objects; create policy ' || quote_ident(policyname) || ' on storage.objects as ' || permissive || ' for ' || cmd || ' to ' || array_to_string(roles, ',') || coalesce(' using (' || qual || ')', '') || coalesce(' with check (' || with_check || ')', '') || ';' from pg_policies where schemaname='storage' and tablename='objects'" > storage-policies.sql
