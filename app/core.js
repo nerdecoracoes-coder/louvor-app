@@ -265,13 +265,23 @@ export function avatar(p, size = 44, ring = true) {
   // sem foto: cada pessoa ganha um tom terroso fixo (a partir do nome), em vez de um azul igual para todos
   const tones = ["#8c5b45", "#5f7b63", "#566a86", "#7e5a7d", "#98793e", "#4f7b7b", "#8b4f5c", "#6b6f4a"];
   const tone = tones[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % tones.length];
-  return `<span class="av${ring ? " ring" : ""}" style="--s:${size}px${p?.avatar_url ? "" : `;background:${tone};color:#fff`}">${inner}</span>`;
+  return `<span class="av${ring ? " ring" : ""}" data-ini="${attr(initials(name))}" data-tone="${tone}" style="--s:${size}px${p?.avatar_url ? "" : `;background:${tone};color:#fff`}">${inner}</span>`;
 }
 export function teamBadge(t, size = 44) {
   const c = t?.accent_color || "var(--accent)";
   const inner = t?.logo_url ? `<img src="${attr(t.logo_url)}" alt="">` : `<span>${esc(initials(t?.name))}</span>`;
-  return `<span class="tbadge" style="--s:${size}px;--tc:${c}">${inner}</span>`;
+  return `<span class="tbadge" data-ini="${attr(initials(t?.name))}" style="--s:${size}px;--tc:${c}">${inner}</span>`;
 }
+// Imagem que não carrega (arquivo ausente ou sem rede): em vez do ícone quebrado, mostra as iniciais (foto/logo) ou a nota musical (capa).
+// O evento "error" não sobe pela página, por isso o ouvinte fica na fase de captura.
+if (typeof document !== "undefined") document.addEventListener("error", (e) => {
+  const img = e.target;
+  if (!img || img.tagName !== "IMG") return;
+  const av = img.closest?.(".av"), tb = img.closest?.(".tbadge"), cv = img.closest?.(".cover");
+  if (av) { av.style.background = av.dataset.tone || "var(--surface)"; av.style.color = "#fff"; av.innerHTML = `<span>${esc(av.dataset.ini || "?")}</span>`; }
+  else if (tb) tb.innerHTML = `<span>${esc(tb.dataset.ini || "?")}</span>`;
+  else if (cv) cv.innerHTML = icon("music");
+}, true);
 export function empty(iconName, title, text = "", action = "") {
   return `<div class="empty">${icon(iconName)}<b>${esc(title)}</b>${text ? `<p>${text}</p>` : ""}${action}</div>`;
 }
