@@ -11,7 +11,7 @@ select cron.unschedule(jobname) from cron.job where jobname in ('somos-webhooks'
 
 select cron.schedule('somos-webhooks', '* * * * *', $$
   select net.http_post(
-    url := 'https://vqjcnrkbajgtlflklkfx.supabase.co/functions/v1/webhook-dispatch',
+    url := 'https://wnjwreadargjztjdjtpb.supabase.co/functions/v1/webhook-dispatch',
     headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', 'SEU-SEGREDO'),
     body := '{}'::jsonb,
     timeout_milliseconds := 55000)
@@ -19,7 +19,7 @@ $$);
 
 select cron.schedule('somos-push', '* * * * *', $$
   select net.http_post(
-    url := 'https://vqjcnrkbajgtlflklkfx.supabase.co/functions/v1/push-send',
+    url := 'https://wnjwreadargjztjdjtpb.supabase.co/functions/v1/push-send',
     headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', 'SEU-SEGREDO'),
     body := '{}'::jsonb,
     timeout_milliseconds := 55000)
