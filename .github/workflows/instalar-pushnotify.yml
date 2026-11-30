@@ -1,0 +1,45 @@
+# Reinstala a função push-notify no Evolute novo (mesmas chaves VAPID) e aponta os gatilhos do banco para o projeto novo. Não imprime chaves.
+name: Instalar push-notify no Evolute novo
+on:
+  workflow_dispatch:
+jobs:
+  instalar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      EVO_OLD_TOKEN: ${{ secrets.EVO_OLD_TOKEN }}
+      TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      EVO_NEW_DB_URL: ${{ secrets.EVO_NEW_DB_URL }}
+      OLDREF: nzkjpeggckvjhfsyluar
+      NEWREF: ysfihsnogkpsgmgchxza
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar cliente do Postgres 17
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+      - name: Extrair a função da conta antiga
+        run: python3 .github/scripts/extrair_pushnotify.py
+      - name: Publicar no projeto novo
+        run: |
+          curl -sS -o resp.json -w "HTTP %{http_code}\n" -X POST "https://api.supabase.com/v1/projects/$NEWREF/functions/deploy?slug=push-notify" \
+            -H "Authorization: Bearer $TOKEN" \
+            -F 'metadata={"entrypoint_path":"index.ts","name":"push-notify","verify_jwt":false}' \
+            -F "file=@pn/index.ts;filename=index.ts"
+          python3 -c "import json;d=json.load(open('resp.json'));print({k:d.get(k) for k in ('slug','status','version','verify_jwt')})"
+      - name: Gatilhos do banco (antes)
+        run: |
+          psql "$EVO_NEW_DB_URL" -At -c "select tgname||' | '||regexp_replace(regexp_replace(pg_get_triggerdef(oid),'x-webhook-secret\"[^,}]*','x-webhook-secret\":\"***\"','g'),'Bearer [A-Za-z0-9._-]+','Bearer ***','g') from pg_trigger where not tgisinternal and pg_get_triggerdef(oid) ilike '%http_request%'"
+      - name: Apontar gatilhos para o projeto novo
+        run: |
+          psql "$EVO_NEW_DB_URL" -At -c "select pg_get_triggerdef(oid) from pg_trigger where not tgisinternal and pg_get_triggerdef(oid) like '%'||'$OLDREF'||'%'" > defs.txt
+          n=$(wc -l < defs.txt); echo "gatilhos com endereço antigo: $n"
+          if [ "$n" -gt 0 ]; then
+            psql "$EVO_NEW_DB_URL" -At -c "select 'drop trigger '||quote_ident(tgname)||' on '||tgrelid::regclass||';' from pg_trigger where not tgisinternal and pg_get_triggerdef(oid) like '%'||'$OLDREF'||'%'" > drop.sql
+            sed "s/$OLDREF/$NEWREF/g; s/\$/;/" defs.txt > create.sql
+            { echo begin; cat drop.sql create.sql; echo commit; } | psql "$EVO_NEW_DB_URL" -v ON_ERROR_STOP=1 -q
+          fi
+      - name: Gatilhos do banco (depois)
+        run: |
+          psql "$EVO_NEW_DB_URL" -At -c "select tgname||' | '||(pg_get_triggerdef(oid) like '%$NEWREF%')||' | '||(pg_get_triggerdef(oid) like '%$OLDREF%') from pg_trigger where not tgisinternal and pg_get_triggerdef(oid) ilike '%http_request%'"
+          psql "$EVO_NEW_DB_URL" -At -c "select 'inscrições push no banco novo: '||count(*) from public.evolute_push_subs"
