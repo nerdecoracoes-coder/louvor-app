@@ -1,4 +1,4 @@
-import json, os, sys, urllib.request, urllib.error
+import json, os, re, sys, urllib.request, urllib.error
 OLD = os.environ["EVO_OLD_TOKEN"]; NEW = os.environ["SUPABASE_ACCESS_TOKEN"]
 def call(tok, method, path, body=None, raw=False):
     r = urllib.request.Request("https://api.supabase.com" + path, method=method, data=json.dumps(body).encode() if body is not None else None,
@@ -9,27 +9,24 @@ def call(tok, method, path, body=None, raw=False):
     except urllib.error.HTTPError as e:
         return e.code, e.read().decode()[:300]
 OLD_EVO, NEW_EVO = "nzkjpeggckvjhfsyluar", "ysfihsnogkpsgmgchxza"
-OLD_SOM, NEW_SOM = "vqjcnrkbajgtlflklkfx", "wnjwreadargjztjdjtpb"
+NEW_SOM = "wnjwreadargjztjdjtpb"
 s, a = call(OLD, "GET", f"/v1/projects/{OLD_EVO}/config/auth")
-cid = a.get("external_google_client_id"); sec = a.get("external_google_secret")
-print("Google antigo: ligado=", a.get("external_google_enabled"), "| client_id presente=", bool(cid), "| secret presente=", bool(sec), "| secret mascarado=", bool(sec) and set(sec) <= set("*•"))
-if cid and sec and not set(sec) <= set("*•"):
-    s, r = call(NEW, "PATCH", f"/v1/projects/{NEW_EVO}/config/auth", {"external_google_enabled": True, "external_google_client_id": cid, "external_google_secret": sec,
-        "external_google_skip_nonce_check": a.get("external_google_skip_nonce_check", False)})
-    print("Google copiado para o Evolute novo:", s)
-else:
-    print("Não foi possível copiar o Google automaticamente (a API não devolve a chave secreta).")
-s, n = call(NEW, "GET", f"/v1/projects/{NEW_EVO}/config/auth"); print("Evolute novo: google ligado=", n.get("external_google_enabled"), "autoconfirm=", n.get("mailer_autoconfirm"))
-# Somos: comparar autoconfirm antigo x novo
-s, o = call(OLD, "GET", f"/v1/projects/{OLD_SOM}/config/auth"); s, n = call(NEW, "GET", f"/v1/projects/{NEW_SOM}/config/auth")
-diff = {k: (o.get(k), n.get(k)) for k in ("mailer_autoconfirm","disable_signup","external_email_enabled","password_min_length","jwt_exp","mailer_secure_email_change_enabled","site_url") if o.get(k) != n.get(k)}
-print("Somos: diferenças antigo→novo:", diff)
-# função push-notify
-s, b = call(OLD, "GET", f"/v1/projects/{OLD_EVO}/functions/push-notify", None); print("função meta:", s, {k: v for k, v in (b.items() if isinstance(b, dict) else []) if k in ("slug","version","verify_jwt","entrypoint_path","status")})
+gk = {k: v for k, v in a.items() if k.startswith("external_google")}
+print("campos google no antigo:", {k: (v if isinstance(v, bool) else ("(definido)" if v else v)) for k, v in gk.items()})
+s, r = call(NEW, "PATCH", f"/v1/projects/{NEW_EVO}/config/auth", {k: v for k, v in gk.items()})
+print("PATCH google:", s, r if s != 200 else "")
+s, n = call(NEW, "GET", f"/v1/projects/{NEW_EVO}/config/auth")
+print("Evolute novo google:", {k: (v if isinstance(v, bool) else bool(v)) for k, v in n.items() if k.startswith("external_google")})
+s, r = call(NEW, "PATCH", f"/v1/projects/{NEW_SOM}/config/auth", {"mailer_autoconfirm": True})
+print("Somos autoconfirm ligado:", s)
+s, n = call(NEW, "GET", f"/v1/projects/{NEW_SOM}/config/auth"); print("Somos novo autoconfirm:", n.get("mailer_autoconfirm"))
 s, body = call(OLD, "GET", f"/v1/projects/{OLD_EVO}/functions/push-notify/body", raw=True)
-print("função corpo:", s, len(body) if isinstance(body, (bytes, str)) else body)
-if s == 200:
-    open("push-notify.body", "wb").write(body)
-    t = body.decode("utf-8", "ignore")
-    import re
-    print("trecho legível (sem chaves):"); print(re.sub(r"(?i)(secret|key|token|password)[\"'\s:=]+[A-Za-z0-9_\-\.]{12,}", r"\1=***", t)[:6000])
+t = body.decode("utf-8", "ignore")
+i = t.find("source/index.ts"); j = t.find("import", i)
+src = t[j:j + 30000]
+end = src.find("---EDGE-RUNTIME-METADATA---")
+src = src[:end] if end > 0 else src
+src = re.sub(r"[^\x09\x0a\x0d\x20-\x7e -￿]+", "", src)
+open("push-notify.index.ts", "w").write(src)
+print("=== push-notify fonte (", len(src), "caracteres ) ===")
+print(re.sub(r"[A-Za-z0-9_\-]{40,}", "***", src)[:14000])
