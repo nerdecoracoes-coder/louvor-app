@@ -44,3 +44,6 @@ jobs:
           for n in EVO_OLD_DB_URL EVO_NEW_DB_URL; do
             if r=$(psql "${!n}" -Atc "select 'conectou, Postgres ' || split_part(version(),' ',2) || ', tabelas em public: ' || (select count(*) from information_schema.tables where table_schema='public')" 2>&1); then echo "$n: $r"; else echo "$n: FALHOU -> $(echo "$r" | grep -o 'FATAL:.*' | head -1)"; fi
           done
+      - name: O que o agendamento do Evolute chama (sem mostrar segredos)
+        run: |
+          psql "$EVO_OLD_DB_URL" -At -c "select jobname || ' => ' || coalesce(array_to_string(array(select m[1] from regexp_matches(command, '(functions/v1/[a-zA-Z0-9_-]+)', 'g') as m), ', '), '') || ' | usa net.http_post: ' || (command ilike '%http_post%') || ' | chama funcao SQL: ' || coalesce((regexp_match(command, 'select\\s+(?:public\\.)?([a-zA-Z0-9_]+)\\s*\\('))[1], '-') from cron.job"
