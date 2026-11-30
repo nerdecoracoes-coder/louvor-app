@@ -8,12 +8,10 @@ declare
   v_org uuid := gen_random_uuid();
   v_name constant text := 'Igreja Vida Nova (Demonstração)';
   v_nome text[] := array['Marcos Almeida','Helena Almeida','Rafael Monteiro','Camila Rocha','Bruno Tavares','Larissa Nogueira','Diego Fernandes','Tiago Lima','Patrícia Campos','Antônio Barros','Neuza Ferreira','Gustavo Pereira','Juliana Castro','Renata Duarte','Amanda Souza','Carlos Eduardo Dias','Fernanda Lopes','Lucas Martins','Beatriz Santos','Joaquim Vieira','Maria das Graças','Paulo Mendes'];
-  v_cor text[] := array['#3753D1','#0F8B8D','#C2410C','#7C3AED','#15803D','#B91C1C','#0369A1','#A16207','#BE185D','#4D7C0F','#0E7490','#9333EA'];
   v_u uuid[] := '{}';
   v_id uuid; v_i int;
   t_louvor uuid; t_mm uuid; t_rec uuid; t_dia uuid; t_inf uuid;
   v_dom date := current_date + case when extract(dow from current_date)::int = 0 then 7 else 7 - extract(dow from current_date)::int end;
-  v_svg text;
   v_hash jsonb := jsonb_build_object('admin', '$2b$10$Meo/LVfg2K6Zo4FClKPJKOyZ6CaGUru.58Lwa8/n0BcETy3b5YAmO',
     'x', '');
   v_who text; v_cfg record;
@@ -30,15 +28,13 @@ begin
       confirmation_token, recovery_token, email_change, email_change_token_new, email_change_token_current, phone_change, phone_change_token, reauthentication_token)
     values ('00000000-0000-0000-0000-000000000000', v_id, 'authenticated', 'authenticated', format('%s@demo.somos.invalid', coalesce(v_who, 'pessoa' || v_i)), coalesce(case when v_who = 'admin' then v_cfg.senha_hash end, v_hash->>v_who, ''), now(),
             '{"provider":"email","providers":["email"]}', jsonb_build_object('full_name', v_nome[v_i]), now(), now(), case when v_who = 'admin' and v_cfg.ativo is false then 'infinity'::timestamptz end, '', '', '', '', '', '', '', '');
-    v_svg := format('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" fill="%s"/><text x="60" y="76" font-family="Arial,sans-serif" font-size="46" font-weight="700" fill="#fff" text-anchor="middle">%s</text></svg>',
-                    v_cor[1 + (v_i % array_length(v_cor, 1))], upper(left(v_nome[v_i], 1) || left(split_part(v_nome[v_i], ' ', 2), 1)));
-    update public.profiles set avatar_url = 'data:image/svg+xml;base64,' || replace(encode(convert_to(v_svg, 'utf8'), 'base64'), E'\n', ''),
+    update public.profiles set avatar_url = format('app/assets/demo/retrato-%s.jpg', lpad(case when v_i = 22 then 25 else v_i end::text, 2, '0')),
       city = (array['São Paulo','Campinas','Niterói','Belo Horizonte','Goiânia'])[1 + (v_i % 5)],
       birth_date = make_date(1960 + (v_i * 7) % 40, 1 + (v_i % 12), 1 + (v_i * 3) % 27)
       where id = v_id;
   end loop;
 
-  insert into public.organizations (id, name, subtitle, accent_color, created_by) values (v_org, v_name, 'Uma igreja de exemplo para apresentar o Somos', '#3753D1', v_u[1]);
+  insert into public.organizations (id, name, subtitle, accent_color, logo_url, created_by) values (v_org, v_name, 'Uma igreja de exemplo para apresentar o Somos', '#3753D1', 'app/assets/demo/capa-12.jpg', v_u[1]);
   insert into public.org_members (org_id, user_id, role, display_name)
     select v_org, v_u[n], case when n in (1, 2) then 'admin' else 'member' end, v_nome[n] from generate_subscripts(v_u, 1) n;
   update public.org_members set church_title = 'Pastor presidente', church_rank = 1 where org_id = v_org and user_id = v_u[1];
@@ -51,11 +47,11 @@ begin
     select v_org, n, o, 'louvor' from unnest(array['Ministro','Vocal masculino','Vocal feminino','Soprano','Contralto','Tenor','Violão','Guitarra','Baixo','Teclado','Bateria','Volante']) with ordinality as x(n, o);
 
   -- times
-  insert into public.teams (org_id, name, description, team_type, created_by) values (v_org, 'Louvor', 'Ministério de louvor e adoração', 'louvor', v_u[1]) returning id into t_louvor;
-  insert into public.teams (org_id, name, description, team_type, created_by) values (v_org, 'Multimídia', 'Som, projeção e transmissão', 'multimidia', v_u[1]) returning id into t_mm;
-  insert into public.teams (org_id, name, description, team_type, created_by) values (v_org, 'Recepção', 'Acolhimento na porta e na área de visitantes', 'outro', v_u[1]) returning id into t_rec;
-  insert into public.teams (org_id, name, description, team_type, created_by) values (v_org, 'Diáconos', 'Serviço e cuidado durante os cultos', 'diaconal', v_u[1]) returning id into t_dia;
-  insert into public.teams (org_id, name, description, team_type, created_by) values (v_org, 'Ministério Infantil', 'Crianças de 0 a 11 anos', 'infantil', v_u[1]) returning id into t_inf;
+  insert into public.teams (org_id, name, description, team_type, logo_url, created_by) values (v_org, 'Louvor', 'Ministério de louvor e adoração', 'louvor', 'app/assets/demo/capa-02.jpg', v_u[1]) returning id into t_louvor;
+  insert into public.teams (org_id, name, description, team_type, logo_url, created_by) values (v_org, 'Multimídia', 'Som, projeção e transmissão', 'multimidia', 'app/assets/demo/capa-04.jpg', v_u[1]) returning id into t_mm;
+  insert into public.teams (org_id, name, description, team_type, logo_url, created_by) values (v_org, 'Recepção', 'Acolhimento na porta e na área de visitantes', 'outro', 'app/assets/demo/capa-06.jpg', v_u[1]) returning id into t_rec;
+  insert into public.teams (org_id, name, description, team_type, logo_url, created_by) values (v_org, 'Diáconos', 'Serviço e cuidado durante os cultos', 'diaconal', 'app/assets/demo/capa-11.jpg', v_u[1]) returning id into t_dia;
+  insert into public.teams (org_id, name, description, team_type, logo_url, created_by) values (v_org, 'Ministério Infantil', 'Crianças de 0 a 11 anos', 'infantil', 'app/assets/demo/capa-05.jpg', v_u[1]) returning id into t_inf;
 
   -- integrantes: (time, pessoa, líder?, função)
   create temp table _tm (team uuid, n int, lider boolean, papel text) on commit drop;
@@ -80,11 +76,11 @@ begin
     (v_org, 'Reunião de líderes', 'Alinhamento dos ministérios', 'Sala da liderança', ((v_dom + 5) + time '20:00') at time zone 'America/Sao_Paulo', ((v_dom + 5) + time '21:30') at time zone 'America/Sao_Paulo', 'Reunião', v_u[1]);
 
   -- avisos
-  insert into public.announcements (org_id, title, body, tag, status, audience, pinned, created_by, event_at) values
-    (v_org, 'Bem-vindo à Igreja Vida Nova', 'Este é um ambiente de demonstração com informações fictícias. Aqui você vê como a igreja se organiza no Somos.', 'Aviso', 'published', 'all', true, v_u[1], null),
-    (v_org, 'Batismo no próximo mês', 'Quem deseja ser batizado procure a secretaria até o fim do mês. Teremos uma aula preparatória.', 'Evento', 'published', 'all', false, v_u[2], (v_dom + 14 + time '17:00') at time zone 'America/Sao_Paulo'),
-    (v_org, 'Café com os jovens', 'Traga um amigo! Haverá lanche, música e uma conversa leve.', 'Reunião', 'published', 'all', false, v_u[3], ((v_dom - 1) + 14 + time '16:00') at time zone 'America/Sao_Paulo'),
-    (v_org, 'Campanha de alimentos', 'Estamos recolhendo alimentos não perecíveis para famílias da comunidade. Entregue na recepção.', 'Aviso', 'published', 'all', false, v_u[1], null);
+  insert into public.announcements (org_id, title, body, tag, status, audience, pinned, created_by, event_at, image_url) values
+    (v_org, 'Bem-vindo à Igreja Vida Nova', 'Este é um ambiente de demonstração com informações fictícias. Aqui você vê como a igreja se organiza no Somos.', 'Aviso', 'published', 'all', true, v_u[1], null, 'app/assets/demo/capa-01.jpg'),
+    (v_org, 'Batismo no próximo mês', 'Quem deseja ser batizado procure a secretaria até o fim do mês. Teremos uma aula preparatória.', 'Evento', 'published', 'all', false, v_u[2], (v_dom + 14 + time '17:00') at time zone 'America/Sao_Paulo', 'app/assets/demo/capa-08.jpg'),
+    (v_org, 'Café com os jovens', 'Traga um amigo! Haverá lanche, música e uma conversa leve.', 'Reunião', 'published', 'all', false, v_u[3], ((v_dom - 1) + 14 + time '16:00') at time zone 'America/Sao_Paulo', 'app/assets/demo/aviso-02.jpg'),
+    (v_org, 'Campanha de alimentos', 'Estamos recolhendo alimentos não perecíveis para famílias da comunidade. Entregue na recepção.', 'Aviso', 'published', 'all', false, v_u[1], null, 'app/assets/demo/aviso-01.jpg');
 
   -- escalas publicadas: (time, título, dia, hora, tipo)
   create temp table _es (team uuid, titulo text, dia date, hora time, tipo text) on commit drop;
