@@ -66,10 +66,14 @@ async function ensureWatch(env: Env, db: Db, integ: any) {
 }
 
 // Fila grande (ex.: primeira importação): ao terminar uma rodada com músicas ainda na fila, já chama a próxima,
-// sem esperar os 5 minutos do agendamento. Só continua se a rodada conseguiu processar algo (evita repetição infinita).
-function continueIfQueued(env: Env, stats: any) {
-  if (!stats || stats.busy || !(stats.deferred > 0) || !(stats.processed > 0) || !env.publicUrl || !env.cronSecret) return;
-  const p = fetch(`${env.publicUrl}?mode=cron&chain=1`, { method: "POST", headers: { "x-cron-secret": env.cronSecret } }).catch(() => {});
+// sem esperar o agendamento. Só continua se a rodada FEZ PROGRESSO de verdade (música criada, atualizada ou removida): processar
+// pastas que continuam incompletas não conta, senão a rodada repete as mesmas músicas para sempre (foi o que estourou a cota de tráfego).
+// Além disso há um teto de 20 continuações seguidas.
+export const MAX_CHAIN = 20;
+export function continueIfQueued(env: Env, stats: any, depth = 0) {
+  const progress = (stats?.created ?? 0) + (stats?.updated ?? 0) + (stats?.removed ?? 0);
+  if (!stats || stats.busy || !(stats.deferred > 0) || !(progress > 0) || depth >= MAX_CHAIN || !env.publicUrl || !env.cronSecret) return;
+  const p = fetch(`${env.publicUrl}?mode=cron&chain=${depth + 1}`, { method: "POST", headers: { "x-cron-secret": env.cronSecret } }).catch(() => {});
   env.background ? env.background(p) : void p;
 }
 
@@ -114,9 +118,10 @@ export async function handleSync(req: Request, env: Env): Promise<Response> {
     if (!env.cronSecret || !safeEqual(req.headers.get("x-cron-secret") ?? "", env.cronSecret)) return json({ error: "forbidden" }, 403);
     const all: any[] = await db.select("drive_integrations", "status=neq.paused");
     const results: Record<string, unknown> = {};
+    const depth = Math.max(0, parseInt(url.searchParams.get("chain") ?? "0", 10) || 0);
     const job = async () => {
       for (const i of all) {
-        try { results[i.org_id] = await syncOrg({ db, drive: env.drive(), covers: coverStore(env) }, i.org_id, "cron"); continueIfQueued(env, results[i.org_id]); }
+        try { results[i.org_id] = await syncOrg({ db, drive: env.drive(), covers: coverStore(env) }, i.org_id, "cron"); continueIfQueued(env, results[i.org_id], depth); }
         catch (e) { results[i.org_id] = { error: String((e as Error).message) }; }
         await ensureWatch(env, db, i).catch(() => null);
       }

@@ -340,7 +340,10 @@ async function processFolder(deps: SyncDeps, orgId: string, runId: string, folde
   const readiness = folderReadiness(files);
   if (!readiness.ready) {
     await db.updateQuiet("songs", `id=eq.${song.id}`, { status: "waiting_files", status_message: readiness.reason, drive_folder_name: folder.name,
-      current_project_id: null, drive_signature: signature, retry_count: 0, next_retry_at: null });
+      current_project_id: null, drive_signature: signature, retry_count: 0,
+      // pasta incompleta: só olha de novo quando a pasta MUDAR (a assinatura muda) ou daqui a 6 horas.
+      // Sem esta data a música era reprocessada em TODA rodada, para sempre.
+      next_retry_at: new Date(now().getTime() + 6 * 3600_000).toISOString() });
     // só registra quando o motivo mudou: a música continua esperando e seria o mesmo aviso a cada rodada
     if (!(song.status === "waiting_files" && song.status_message === readiness.reason)) await event("info", `"${folder.name}": ${readiness.reason}`, base);
     return "waiting";

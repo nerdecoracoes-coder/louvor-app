@@ -198,6 +198,8 @@ describe("importação do Drive", () => {
     const g = await song("Grande É o Senhor");
     expect(g).toMatchObject({ status: "waiting_files", title: "Grande É o Senhor", artist: "Morada", current_project_id: null }); // artista vem da pasta do grupo; nome fora do padrão = sem player
     expect(g.status_message).toContain("Música - Cantor - 140 BPM (Tom)");
+    // pasta incompleta tem hora marcada para olhar de novo (6 h); sem isso era reprocessada em TODA rodada e estourou a cota de tráfego
+    expect(new Date(g.next_retry_at).getTime()).toBeGreaterThan(Date.now() + 5 * 3600e3);
     // continua esperando pelo mesmo motivo: a rodada seguinte não repete o mesmo aviso no registro
     const waitEvents = async () => (await db.select("sync_events", `org_id=eq.${org}&song_id=eq.${g.id}&message=ilike.*Cantor*`)).length;
     const antes = await waitEvents();
