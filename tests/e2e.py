@@ -681,7 +681,7 @@ with sync_playwright() as pw:
     subprocess.run(["psql", "-q", "-v", "ON_ERROR_STOP=1", "-f", "supabase/seed/demo-igreja.sql"], env=dict(os.environ, PGHOST="127.0.0.1", PGPORT="54322", PGUSER="postgres", PGPASSWORD="postgres"), check=True, capture_output=True)
     cd, pd = ctx(br)
     pd.goto(BASE + "/"); pd.fill("input[name=email]", "admin"); pd.fill("input[name=password]", "admin123"); pd.locator("#go").click()
-    expect(pd.locator(".brand")).to_contain_text("Vida Nova", timeout=20000)
+    expect(pd.locator(".brand")).to_have_count(1, timeout=20000); expect(pd.locator(".brand [alt*='Vida Nova'], .brand:has-text('Vida Nova')").first).to_be_visible(timeout=20000)
     pd.locator(".menubtn").click(); pd.locator("[data-menuact=vercomo]").click(); pd.locator(".sheet [data-vc]", has_text="Membro sem ministério").click()
     expect(pd.locator("#vcbar")).to_contain_text("sem ministério", timeout=10000)
     cd.close()

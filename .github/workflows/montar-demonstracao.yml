@@ -34,3 +34,7 @@ jobs:
             code=$(curl -s -o /tmp/r.json -w '%{http_code}' -X POST "$URL/auth/v1/token?grant_type=password" -H "apikey: $KEY" -H 'Content-Type: application/json' -d "{\"email\":\"$n@demo.somos.invalid\",\"password\":\"$p\"}")
             echo "$n: HTTP $code"
           done
+      - name: Conferir músicas e módulos
+        run: |
+          psql "$NEW_DB_URL" -At -F ' | ' -c "select 'musicas', s.title, (select count(*) from project_tracks t where t.project_id = s.current_project_id) faixas, (select count(*) from project_media m where m.project_id = s.current_project_id) arquivos from songs s join organizations o on o.id = s.org_id where o.name like '%(Demonstração)' order by s.title"
+          psql "$NEW_DB_URL" -At -c "select 'pessoas ' || (select count(*) from people p join organizations o on o.id=p.org_id where o.name like '%(Demonstração)') || ', células ' || (select count(*) from cells c join organizations o on o.id=c.org_id where o.name like '%(Demonstração)') || ', pregações ' || (select count(*) from sermons c join organizations o on o.id=c.org_id where o.name like '%(Demonstração)') || ', lançamentos ' || (select count(*) from fin_entries c join organizations o on o.id=c.org_id where o.name like '%(Demonstração)') || ', escalas ' || (select count(*) from schedules c join organizations o on o.id=c.org_id where o.name like '%(Demonstração)')"
