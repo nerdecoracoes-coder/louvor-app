@@ -1,5 +1,5 @@
 # Vigilância diária: se algo estiver gastando demais, ESTE FLUXO FALHA e o GitHub te avisa por e-mail, bem antes do bloqueio do Supabase.
-# Olha: (1) requisições nas últimas 24 h, (2) tamanho do banco, (3) laço do sincronismo do Drive (muitas rodadas por hora).
+# Olha: (1) requisições nas últimas 6 h (consumo atual, sem arrastar o passado), (2) tamanho do banco, (3) laço do sincronismo do Drive (muitas rodadas por hora).
 name: Vigiar consumo
 on:
   schedule:
@@ -26,10 +26,10 @@ jobs:
           for par in "Somos:$SOMOS" "Evolute:$EVO"; do
             nome=${par%%:*}; url=${par#*:}; r=$(ref "$url")
             curl -sS -H "Authorization: Bearer $TOKEN" "https://api.supabase.com/v1/projects/$r/analytics/endpoints/usage.api-counts?interval=1day" -o u.json
-            req=$(python3 -c "import json;d=json.load(open('u.json'));print(sum((x.get('total_rest_requests',0)+x.get('total_auth_requests',0)+x.get('total_storage_requests',0)) for x in (d.get('result') or [])))")
+            req=$(python3 -c "import json;d=json.load(open('u.json'));rows=sorted((d.get('result') or []),key=lambda x:x['timestamp'])[-6:];print(sum((x.get('total_rest_requests',0)+x.get('total_auth_requests',0)+x.get('total_storage_requests',0)) for x in rows))")
             mb=$(psql "$url" -Atc "select (pg_database_size(current_database())/1048576)::int")
-            echo "$nome: $req requisições nas últimas 24 h | banco $mb MB (limite 500 MB)"
-            [ "$req" -gt 150000 ] && { echo "::error::$nome: $req requisições em 24 h (limite de alerta 150 mil). Algo está gastando demais."; bad=1; }
+            echo "$nome: $req requisições nas últimas 6 h | banco $mb MB (limite 500 MB)"
+            [ "$req" -gt 40000 ] && { echo "::error::$nome: $req requisições em 6 h (limite de alerta 40 mil; o normal é abaixo de 5 mil). Algo está gastando demais."; bad=1; }
             [ "$mb" -gt 400 ] && { echo "::error::$nome: banco com $mb MB, perto do limite de 500 MB."; bad=1; }
           done
           runs=$(psql "$SOMOS" -Atc "select count(*) from public.sync_runs where started_at > now() - interval '1 hour'")

@@ -5,7 +5,7 @@ Aprendizados e o que já está automatizado:
 
 ## O que já protege o projeto
 - **Causa raiz corrigida:** o sincronismo do Drive reprocessava para sempre as músicas com pasta incompleta e chamava a si mesmo sem parar. Agora pasta incompleta só é revista quando muda (ou a cada 6 h), e a fila só continua se houve progresso (teto de 20 continuações).
-- **Vigilância diária** (`Vigiar consumo`): falha e o GitHub avisa por e-mail se houver mais de 150 mil requisições em 24 h, banco acima de 400 MB ou laço do sync (mais de 12 rodadas por hora; o normal é 4).
+- **Vigilância diária** (`Vigiar consumo`): falha e o GitHub avisa por e-mail se houver mais de 40 mil requisições em 6 h (normal: menos de 5 mil), banco acima de 400 MB ou laço do sync (mais de 12 rodadas por hora; o normal é 4).
 - **Backup semanal criptografado** (`Backup semanal`, domingo 03h17): banco, usuários e arquivos do Storage do Somos e do Evolute, guardados por 90 dias em *Actions → Backup semanal → Artifacts*.
 - **Cada app em uma organização separada** no Supabase (cota separada): Somos e Evolute.
 - Mensagem em português no login quando o servidor estiver indisponível.
