@@ -1,0 +1,31 @@
+# Configura o login do projeto novo do Evolute (endereços de retorno) e mostra como o login do antigo funcionava (só leitura).
+name: Evolute - configurar login
+on:
+  workflow_dispatch:
+jobs:
+  login:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      EVO_NEW_DB_URL: ${{ secrets.EVO_NEW_DB_URL }}
+      EVO_OLD_DB_URL: ${{ secrets.EVO_OLD_DB_URL }}
+    steps:
+      - name: Instalar cliente do Postgres 17
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+      - name: Como o login funcionava no antigo (leitura)
+        run: |
+          psql "$EVO_OLD_DB_URL" -At -F ' | ' -c "select 'usuarios: ' || count(*) || ' | confirmados na hora do cadastro: ' || count(*) filter (where email_confirmed_at is not null and email_confirmed_at - created_at < interval '10 seconds') || ' | com e-mail nao confirmado: ' || count(*) filter (where email_confirmed_at is null) from auth.users"
+          psql "$EVO_OLD_DB_URL" -At -c "select 'tipo de login: ' || provider || ' = ' || count(*) from auth.identities group by provider"
+      - name: Endereços de retorno do projeto novo
+        run: |
+          set -e
+          REF=$(printf '%s' "$EVO_NEW_DB_URL" | sed -n 's#^postgres\(ql\)\?://postgres\.\([a-z0-9]*\):.*#\2#p')
+          test -n "$REF"; echo "Projeto: $REF"
+          code=$(curl -sS -o resp.json -w '%{http_code}' -X PATCH "https://api.supabase.com/v1/projects/$REF/config/auth" \
+            -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+            -d '{"site_url":"https://nerdecoracoes-coder.github.io/Treino-rafael/","uri_allow_list":"https://nerdecoracoes-coder.github.io/**"}')
+          echo "HTTP $code"
+          python3 -c "import json;d=json.load(open('resp.json'));print({k:d.get(k) for k in ('site_url','uri_allow_list','mailer_autoconfirm','disable_signup','smtp_host')} if isinstance(d,dict) else d)"
