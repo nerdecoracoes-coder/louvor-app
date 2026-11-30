@@ -11,20 +11,14 @@ jobs:
       NEW1: ${{ secrets.NEW_DB_URL }}
       NEW2: ${{ secrets.EVO_NEW_DB_URL }}
     steps:
+      - uses: actions/checkout@v4
       - run: |
           ref() { printf '%s' "$1" | sed -n 's#^postgres\(ql\)\?://postgres\.\([a-z0-9]*\):.*#\2#p'; }
           S=$(ref "$NEW1"); E=$(ref "$NEW2")
           END=$(date -u +%Y-%m-%dT%H:%M:%SZ); START=$(date -u -d '23 hours ago' +%Y-%m-%dT%H:%M:%SZ)
           q() { # $1 ref, $2 sql
             code=$(curl -sS -G -o r.json -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "https://api.supabase.com/v1/projects/$1/analytics/endpoints/logs.all" --data-urlencode "sql=$2" --data-urlencode "iso_timestamp_start=$START" --data-urlencode "iso_timestamp_end=$END")
-            echo "[$code]"; python3 -c "
-import json
-d=json.load(open('r.json'))
-rows=d.get('result') if isinstance(d,dict) else None
-if rows is None: print(str(d)[:400])
-else:
-    for r in rows: print('  ',r)
-"
+            echo "[$code]"; python3 .github/scripts/mostrar_logs.py r.json
           }
           echo "=== SOMOS: caminhos mais chamados (24h)"
           q $S "select regexp_replace(r.path, '[0-9a-f]{8}-[0-9a-f-]{27}', ':id') as path, r.method as method, count(*) as n from edge_logs as el cross join unnest(el.metadata) as m cross join unnest(m.request) as r group by path, method order by n desc limit 15"
