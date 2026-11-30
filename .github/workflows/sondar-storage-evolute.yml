@@ -1,0 +1,27 @@
+name: Sondar Storage do Evolute (somente leitura)
+on:
+  workflow_dispatch:
+jobs:
+  ver:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      EVO_OLD_TOKEN: ${{ secrets.EVO_OLD_TOKEN }}
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      OLD: ${{ secrets.EVO_OLD_DB_URL }}
+      NEW: ${{ secrets.EVO_NEW_DB_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar cliente do Postgres 17
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+      - run: python3 .github/scripts/sondar_storage_evolute.py
+      - name: Objetos e referências (somente leitura)
+        run: |
+          for n in OLD NEW; do echo "=== $n"
+            psql "${!n}" -At -c "select 'objetos '||bucket_id||': '||count(*)||' ('||coalesce(sum((metadata->>'size')::bigint)/1024,0)||' KB)' from storage.objects group by bucket_id"
+          done
+          echo "=== no banco NOVO: textos que citam o endereço antigo (só contagem por tabela/coluna)"
+          psql "$NEW" -At -c "select table_name||'.'||column_name from information_schema.columns where table_schema='public' and data_type in ('text','character varying','jsonb','json')" | while IFS='.' read t c; do
+            n=$(psql "$NEW" -At -c "select count(*) from public.\"$t\" where \"$c\"::text like '%nzkjpeggckvjhfsyluar%'" 2>/dev/null); [ "${n:-0}" != "0" ] && echo "  $t.$c: $n linhas"; done; true
