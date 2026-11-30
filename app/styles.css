@@ -1617,3 +1617,17 @@ label.li input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--a
 }
 @media (max-width: 520px) { .disc-row { margin: 0 -16px; padding-left: 16px; padding-right: 16px; } }
 @media (prefers-reduced-motion: reduce) { .dc { transition: none; } }
+
+/* Disponibilidade do time (líder): dia com indisponibilidades e o número de pessoas */
+.cal .d { position: relative; }
+.cal .d.un { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); font-weight: 700; }
+.cal .d.un.sel { background: var(--danger); color: var(--ink); }
+.cal .d .cnt, .badge-un { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--danger); color: var(--ink); font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; }
+.cal .d .cnt { position: absolute; top: 0; right: 0; }
+.cal .d.un.sel .cnt { background: var(--ink); color: var(--danger); }
+.badge-un { display: inline-block; flex: none; }
+
+/* Escala: participante que marcou indisponibilidade neste dia aparece apagado; o aviso em vermelho continua forte */
+.li.unav > :not(.grow), .li.unav .grow > :not(.danger-t), .pcard.unav > :not(.grow), .pcard.unav .grow > :not(.danger-t) { opacity: .45; }
+.li.unav .danger-t, .pcard.unav .danger-t { font-weight: 600; }
+.pcard small.danger-t { color: var(--danger); }

@@ -124,9 +124,10 @@ async function editor(el, scheduleId, teamId) {
   // funções em que a pessoa já está escalada nesta escala
   const rolesOf = (uid) => [...f.picks].filter(([, users]) => users.includes(uid)).map(([rid]) => rid);
   const candInfo = (uid, roleId) => candidates?.find((c) => c.user_id === uid && c.role_id === roleId) || candidates?.find((c) => c.user_id === uid);
+  const isUnav = (uid, roleId) => { const c = candInfo(uid, roleId); return !!(c && !c.available); };   // marcou indisponibilidade neste dia
   const warnFor = (uid, roleId) => {
     const c = candInfo(uid, roleId); const w = [];
-    if (c && !c.available) w.push(`Indisponível${c.unavailable_note ? ": " + c.unavailable_note : ""}`);
+    if (c && !c.available) w.push(`Participante indisponível${c.unavailable_note ? ": " + c.unavailable_note : ""}`);
     if (c && c.monthly_limit != null && c.month_count >= c.monthly_limit) w.push(`Limite do mês (${c.month_count}/${c.monthly_limit})`);
     if (c && c.same_day_count > 0) w.push("Já escalado(a) neste horário");
     const also = rolesOf(uid).filter((rid) => rid !== roleId).map((rid) => teamRoles.find((r) => r.id === rid)?.name).filter(Boolean);
@@ -202,9 +203,9 @@ async function editor(el, scheduleId, teamId) {
     const cards = (r) => {
       const picked = f.picks.get(r.id) || [], n = Math.max(f.slots.get(r.id) ?? 1, picked.length);
       const ic = icon(roleIcon(r.name), "roleic");
-      const filled = picked.map((u) => { const w = warnFor(u, r.id); return `<div class="pcard${w.length ? " warned" : ""}">${avatar(ppl.get(u), 46, false)}
+      const filled = picked.map((u) => { const w = warnFor(u, r.id); return `<div class="pcard${w.length ? " warned" : ""}${isUnav(u, r.id) ? " unav" : ""}">${avatar(ppl.get(u), 46, false)}
           <span class="grow" style="min-width:0"><b class="ellipsis" style="display:block">${esc(personName(ppl, u))}</b><small>${esc(r.name)}</small>
-            ${w.map((x) => `<small class="${/Indispon/.test(x) ? "danger-t" : "warn"}" style="display:block">${icon("alert")} ${esc(x)}</small>`).join("")}</span>
+            ${w.map((x) => `<small class="${/ndispon/.test(x) ? "danger-t" : "warn"}" style="display:block">${icon("alert")} ${esc(x)}</small>`).join("")}</span>
           <span class="roleic-w" title="${attr(r.name)}">${ic}</span>
           <button type="button" class="iconbtn" data-unpick="${r.id}:${u}" aria-label="Tirar ${attr(personName(ppl, u))} da função ${attr(r.name)}">${icon("x")}</button></div>`; });
       const empties = Array.from({ length: n - picked.length }, () => `<div class="pcard pslot" data-pick="${r.id}" role="button" tabindex="0"><span class="cover" style="width:46px;height:46px">${icon(roleIcon(r.name))}</span>
@@ -264,9 +265,9 @@ async function editor(el, scheduleId, teamId) {
     const cur = f.picks.get(roleId) || [], now = cur[index] || null;
     const withRole = memberRoles.filter((r) => r.role_id === roleId).map((r) => r.user_id).filter((u) => u === now || !cur.includes(u));
     const s = sheet(`<h3>${esc(role.name)}</h3><p class="small muted">Quem toca nesta posição.</p><div class="list" style="max-height:60vh;overflow:auto">
-      ${withRole.map((u) => { const w = warnFor(u, roleId); const c = candInfo(u, roleId); return `<button class="li" data-u="${u}">${avatar(ppl.get(u), 40, false)}
+      ${withRole.map((u) => { const w = warnFor(u, roleId); const c = candInfo(u, roleId); return `<button class="li${isUnav(u, roleId) ? " unav" : ""}" data-u="${u}">${avatar(ppl.get(u), 40, false)}
         <span class="grow"><span class="t">${esc(personName(ppl, u))}</span><span class="s">${c ? `${c.month_count} escala(s) no mês${c.monthly_limit != null ? ` · limite ${c.monthly_limit}` : ""}` : ""}</span>
-        ${w.map((x) => `<span class="tiny ${/Indispon/.test(x) ? "danger-t" : "warn"}" style="display:block">${esc(x)}</span>`).join("")}</span>
+        ${w.map((x) => `<span class="tiny ${/ndispon/.test(x) ? "danger-t" : "warn"}" style="display:block">${esc(x)}</span>`).join("")}</span>
         ${u === now ? icon("check", "chev") : ""}</button>`; }).join("") || `<div class="li muted small">Ninguém mais tem esta função.</div>`}</div>
       ${now ? `<button class="btn ghost block mt" id="clr">${icon("x")} Deixar vazia</button>` : ""}`);
     on(s.el, "click", "[data-u]", async (e, b) => {
@@ -481,9 +482,9 @@ async function editor(el, scheduleId, teamId) {
     const withRole = memberRoles.filter((r) => r.role_id === roleId).map((r) => r.user_id);
     const sel = new Set(f.picks.get(roleId) || []);
     const s = sheet(`<h3>${esc(role.name)}</h3><p class="small muted">Integrantes do time com esta função.</p><div class="list" style="max-height:60vh;overflow:auto">
-      ${withRole.map((u) => { const w = warnFor(u, roleId); const c = candInfo(u, roleId); return `<button class="li" data-u="${u}">${avatar(ppl.get(u), 40, false)}
+      ${withRole.map((u) => { const w = warnFor(u, roleId); const c = candInfo(u, roleId); return `<button class="li${isUnav(u, roleId) ? " unav" : ""}" data-u="${u}">${avatar(ppl.get(u), 40, false)}
         <span class="grow"><span class="t">${esc(personName(ppl, u))}</span><span class="s">${c ? `${c.month_count} escala(s) no mês${c.monthly_limit != null ? ` · limite ${c.monthly_limit}` : ""}` : ""}</span>
-        ${w.map((x) => `<span class="tiny ${/Indispon/.test(x) ? "danger-t" : "warn"}" style="display:block">${esc(x)}</span>`).join("")}</span>
+        ${w.map((x) => `<span class="tiny ${/ndispon/.test(x) ? "danger-t" : "warn"}" style="display:block">${esc(x)}</span>`).join("")}</span>
         <span class="selbox ${sel.has(u) ? "on" : ""}">${icon("check")}</span></button>`; }).join("")}</div>
       <button class="btn primary block mt" id="ok">Confirmar</button>`);
     on(s.el, "click", "[data-u]", async (e, b) => {
