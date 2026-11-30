@@ -32,7 +32,7 @@ export function authView(el, path, invite = null) {
       <p class="sub">${mode === "login" ? "A igreja organizada em times: escalas, integrantes e repertório em um só lugar." : mode === "signup" ? "O cadastro é gratuito. Para entrar em um time, você precisa de um convite." : "Enviaremos um link para criar uma nova senha."}</p>
       <form id="af">
         ${mode === "signup" ? `<label class="field"><span>Nome completo</span><input name="name" required autocomplete="name" maxlength="100"></label>` : ""}
-        <label class="field"><span>E-mail</span><input name="email" type="email" required autocomplete="email"></label>
+        <label class="field"><span>E-mail</span><input name="email" type="${mode === "login" ? "text" : "email"}" required autocomplete="${mode === "login" ? "username" : "email"}" autocapitalize="none" spellcheck="false"></label>
         ${mode !== "forgot" ? `<label class="field"><span>Senha</span><input name="password" type="password" required minlength="6" autocomplete="${mode === "login" ? "current-password" : "new-password"}"></label>` : ""}
         ${mode === "signup" ? `<label class="field"><span>WhatsApp (opcional)</span><input name="phone" type="tel" autocomplete="tel" placeholder="(21) 99999-9999"></label>` : ""}
         <button class="btn primary block" id="go">${mode === "login" ? "Entrar" : mode === "signup" ? "Criar conta" : "Enviar link"}</button>
@@ -42,13 +42,15 @@ export function authView(el, path, invite = null) {
     el.querySelector("#af").onsubmit = submit;
     on(el, "click", "[data-m]", (e, b) => { mode = b.dataset.m; draw(); });
   };
+  // as contas de demonstração entram só com o nome (admin, lider, servo, membro), sem e-mail
+  const loginEmail = (v) => { const t = v.trim(); return t.includes("@") ? t : `${t.toLowerCase()}@demo.somos.invalid`; };
   async function submit(e) {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target));
     const btn = el.querySelector("#go"); busy(btn);
     const back = location.origin + location.pathname;
     try {
-      if (mode === "login") { await sb.auth.signIn({ email: f.email.trim(), password: f.password }); window.dispatchEvent(new Event("louvor-login")); }
+      if (mode === "login") { await sb.auth.signIn({ email: loginEmail(f.email), password: f.password }); window.dispatchEvent(new Event("louvor-login")); }
       else if (mode === "signup") {
         const r = await sb.auth.signUp({ email: f.email.trim(), password: f.password, data: { full_name: f.name.trim(), phone: f.phone || null }, redirectTo: back });
         if (r.session) window.dispatchEvent(new Event("louvor-login"));

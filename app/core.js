@@ -428,7 +428,7 @@ export async function loadSession() {
   state.profile = p.data;
   let orgRows = orgs.data || [];
   if (p.data?.is_developer) {   // desenvolvedor: todas as igrejas, para testar os ambientes (o servidor confere a marca)
-    try { const all = await sb.rpc("dev_orgs"); if (!all.error) for (const o of all.data || []) if (!orgRows.some((r) => r.org_id === o.id)) orgRows = [...orgRows, { org_id: o.id, role: "admin", display_name: null, organizations: o, via_dev: true }]; } catch {}
+    try { const all = await sb.rpc("dev_orgs"); if (!all.error) for (const o of all.data || []) if (!/\(Demonstração\)$/.test(o.name) && !orgRows.some((r) => r.org_id === o.id)) orgRows = [...orgRows, { org_id: o.id, role: "admin", display_name: null, organizations: o, via_dev: true }]; } catch {}
   }
   state.orgs = orgRows.filter((o) => o.organizations).sort((a, b) => a.organizations.name.localeCompare(b.organizations.name));
   let sel = null;

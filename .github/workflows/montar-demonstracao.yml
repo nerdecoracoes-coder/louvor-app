@@ -23,4 +23,14 @@ jobs:
         run: |
           psql "$NEW_DB_URL" -Atc "select 'igrejas de demonstração: ' || count(*) from organizations where name like '%(Demonstração)'"
           psql "$NEW_DB_URL" -Atc "select 'pessoas fictícias: ' || count(*) from auth.users where email like '%@demo.somos.invalid'"
-          psql "$NEW_DB_URL" -Atc "select 'membros (inclui desenvolvedor): ' || count(*) from org_members m join organizations o on o.id=m.org_id where o.name like '%(Demonstração)'"
+          psql "$NEW_DB_URL" -Atc "select 'membros: ' || count(*) from org_members m join organizations o on o.id=m.org_id where o.name like '%(Demonstração)'"
+      - name: Testar as entradas da demonstração (login de verdade)
+        run: |
+          URL=$(sed -n 's/.*supabaseUrl: *"\(https:[^"]*\)".*/\1/p' config.js | head -1)
+          KEY=$(sed -n 's/.*supabaseAnonKey: *"\([^"]*\)".*/\1/p' config.js | head -1)
+          echo "Projeto do app: $URL"
+          for u in admin:admin123 lider:lider123 servo:servo123 membro:membro123; do
+            n=${u%%:*}; p=${u##*:}
+            code=$(curl -s -o /tmp/r.json -w '%{http_code}' -X POST "$URL/auth/v1/token?grant_type=password" -H "apikey: $KEY" -H 'Content-Type: application/json' -d "{\"email\":\"$n@demo.somos.invalid\",\"password\":\"$p\"}")
+            echo "$n: HTTP $code"
+          done

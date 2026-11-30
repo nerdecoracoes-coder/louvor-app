@@ -677,6 +677,15 @@ with sync_playwright() as pw:
     ok("Ver como: servo, líder e membro sem ministério; sair da simulação")
     cx.close()
 
+    # entradas da demonstração: usuário e senha simples abrem a igreja fictícia (fora do perfil de qualquer pessoa)
+    subprocess.run(["psql", "-q", "-v", "ON_ERROR_STOP=1", "-f", "supabase/seed/demo-igreja.sql"], env=dict(os.environ, PGHOST="127.0.0.1", PGPORT="54322", PGUSER="postgres", PGPASSWORD="postgres"), check=True, capture_output=True)
+    for usuario, senha, texto in [("admin", "admin123", "Pastor presidente"), ("lider", "lider123", "Louvor"), ("servo", "servo123", "Louvor"), ("membro", "membro123", "Vida Nova")]:
+        cd, pd = ctx(br)
+        pd.goto(BASE + "/"); pd.fill("input[name=email]", usuario); pd.fill("input[name=password]", senha); pd.locator("#go").click()
+        expect(pd.locator(".brand")).to_contain_text("Vida Nova", timeout=20000)
+        cd.close()
+    ok("entradas da demonstração: admin, lider, servo e membro abrem a igreja fictícia")
+
     # ------------------------------------------------------------------ várias organizações
     carla.goto(BASE + "/#/nova-org")
     carla.fill("input[name=name]", "Igreja do Bairro"); carla.locator("#go").click()

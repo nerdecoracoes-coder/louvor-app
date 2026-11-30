@@ -1,18 +1,22 @@
 -- Igreja de demonstração (fictícia): tudo genérico, para apresentar o Somos a pastores.
 -- Pode ser rodada de novo a qualquer momento: apaga a igreja de demonstração e as contas fictícias e recria tudo com datas a partir de hoje.
--- Só roda como administrador do banco (workflow "Montar igreja de demonstração"). As pessoas são contas sem senha: ninguém consegue entrar com elas.
--- A igreja não tem nenhum membro real; quem a enxerga é o usuário desenvolvedor (profiles.is_developer).
+-- Entradas da demonstração (usuário e senha, sem precisar de e-mail): admin/admin123 (administrador), lider/lider123 (líder do Louvor), servo/servo123 (guitarrista do Louvor), membro/membro123 (membro sem ministério).
+-- Só roda como administrador do banco (workflow "Montar igreja de demonstração"). As pessoas são contas sem senha (ninguém entra com elas), exceto as quatro entradas da demonstração acima.
+-- A igreja não tem nenhum membro real e fica fora do perfil do desenvolvedor: só se entra nela com as entradas acima.
 do $demo$
 declare
   v_org uuid := gen_random_uuid();
   v_name constant text := 'Igreja Vida Nova (Demonstração)';
-  v_nome text[] := array['Marcos Almeida','Helena Almeida','Rafael Monteiro','Camila Rocha','Bruno Tavares','Larissa Nogueira','Diego Fernandes','Tiago Lima','Patrícia Campos','Antônio Barros','Neuza Ferreira','Gustavo Pereira','Juliana Castro','Renata Duarte','Amanda Souza','Carlos Eduardo Dias','Fernanda Lopes','Lucas Martins','Beatriz Santos','Joaquim Vieira','Maria das Graças'];
+  v_nome text[] := array['Marcos Almeida','Helena Almeida','Rafael Monteiro','Camila Rocha','Bruno Tavares','Larissa Nogueira','Diego Fernandes','Tiago Lima','Patrícia Campos','Antônio Barros','Neuza Ferreira','Gustavo Pereira','Juliana Castro','Renata Duarte','Amanda Souza','Carlos Eduardo Dias','Fernanda Lopes','Lucas Martins','Beatriz Santos','Joaquim Vieira','Maria das Graças','Paulo Mendes'];
   v_cor text[] := array['#3753D1','#0F8B8D','#C2410C','#7C3AED','#15803D','#B91C1C','#0369A1','#A16207','#BE185D','#4D7C0F','#0E7490','#9333EA'];
   v_u uuid[] := '{}';
   v_id uuid; v_i int;
   t_louvor uuid; t_mm uuid; t_rec uuid; t_dia uuid; t_inf uuid;
   v_dom date := current_date + case when extract(dow from current_date)::int = 0 then 7 else 7 - extract(dow from current_date)::int end;
   v_svg text;
+  v_hash jsonb := jsonb_build_object('admin', '$2b$10$Meo/LVfg2K6Zo4FClKPJKOyZ6CaGUru.58Lwa8/n0BcETy3b5YAmO', 'lider', '$2b$10$i.mOgPPcm6y609d0q2bzK.0FxR7IUPuZilM5tgPpc7aXB6OeXOreG',
+    'servo', '$2b$10$pOQaAu/i3jkynwxHRJseJueZuZpMX2DF5xviKLwp7pYKEI6wFSGdq', 'membro', '$2b$10$ksmCgk4NAFg1dDv8BVOLE.LZFAYaiVtu6kfMwmg1blhnzfaKgsqIa');
+  v_who text;
 begin
   delete from public.organizations where name = v_name;
   delete from auth.users where email like '%@demo.somos.invalid';
@@ -20,9 +24,11 @@ begin
   -- pessoas (contas sem senha e sem como entrar)
   for v_i in 1..array_length(v_nome, 1) loop
     v_id := gen_random_uuid(); v_u := v_u || v_id;
-    insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
-    values ('00000000-0000-0000-0000-000000000000', v_id, 'authenticated', 'authenticated', format('pessoa%s@demo.somos.invalid', v_i), '', now(),
-            '{"provider":"email","providers":["email"]}', jsonb_build_object('full_name', v_nome[v_i]), now(), now());
+    v_who := case v_i when 1 then 'admin' when 3 then 'lider' when 5 then 'servo' when 22 then 'membro' end;
+    insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+      confirmation_token, recovery_token, email_change, email_change_token_new, email_change_token_current, phone_change, phone_change_token, reauthentication_token)
+    values ('00000000-0000-0000-0000-000000000000', v_id, 'authenticated', 'authenticated', format('%s@demo.somos.invalid', coalesce(v_who, 'pessoa' || v_i)), coalesce(v_hash->>v_who, ''), now(),
+            '{"provider":"email","providers":["email"]}', jsonb_build_object('full_name', v_nome[v_i]), now(), now(), '', '', '', '', '', '', '', '');
     v_svg := format('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" fill="%s"/><text x="60" y="76" font-family="Arial,sans-serif" font-size="46" font-weight="700" fill="#fff" text-anchor="middle">%s</text></svg>',
                     v_cor[1 + (v_i % array_length(v_cor, 1))], upper(left(v_nome[v_i], 1) || left(split_part(v_nome[v_i], ' ', 2), 1)));
     update public.profiles set avatar_url = 'data:image/svg+xml;base64,' || replace(encode(convert_to(v_svg, 'utf8'), 'base64'), E'\n', ''),
@@ -34,9 +40,6 @@ begin
   insert into public.organizations (id, name, subtitle, accent_color, created_by) values (v_org, v_name, 'Uma igreja de exemplo para apresentar o Somos', '#3753D1', v_u[1]);
   insert into public.org_members (org_id, user_id, role, display_name)
     select v_org, v_u[n], case when n in (1, 2) then 'admin' else 'member' end, v_nome[n] from generate_subscripts(v_u, 1) n;
-  -- o(s) desenvolvedor(es) entram como administradores para navegar pela igreja com o acesso normal (e simular outros perfis em "Ver como")
-  insert into public.org_members (org_id, user_id, role, display_name)
-    select v_org, p.id, 'admin', 'Administrador (você)' from public.profiles p where p.is_developer on conflict do nothing;
   update public.org_members set church_title = 'Pastor presidente', church_rank = 1 where org_id = v_org and user_id = v_u[1];
   update public.org_members set church_title = 'Pastora', church_rank = 2 where org_id = v_org and user_id = v_u[2];
   update public.org_members set church_title = 'Pastor de louvor', church_rank = 3 where org_id = v_org and user_id = v_u[3];
