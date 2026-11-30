@@ -34,3 +34,13 @@ jobs:
               print(f"   senha com colchetes [ ]: {'SIM (esqueceu de tirar)' if '[' in pw or ']' in pw else 'não'}")
               print(f"   senha com @ # / : ? %: {'SIM' if re.search(r'[@#/:?%]', pw) else 'não'}")
           PY
+      - name: Instalar cliente do Postgres 17
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+      - name: Testar a conexão de cada um, separadamente
+        run: |
+          export PGCONNECT_TIMEOUT=20
+          for n in EVO_OLD_DB_URL EVO_NEW_DB_URL; do
+            if r=$(psql "${!n}" -Atc "select 'conectou, Postgres ' || split_part(version(),' ',2) || ', tabelas em public: ' || (select count(*) from information_schema.tables where table_schema='public')" 2>&1); then echo "$n: $r"; else echo "$n: FALHOU -> $(echo "$r" | grep -o 'FATAL:.*' | head -1)"; fi
+          done
