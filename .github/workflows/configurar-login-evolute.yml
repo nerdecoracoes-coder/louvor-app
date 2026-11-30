@@ -26,6 +26,6 @@ jobs:
           test -n "$REF"; echo "Projeto: $REF"
           code=$(curl -sS -o resp.json -w '%{http_code}' -X PATCH "https://api.supabase.com/v1/projects/$REF/config/auth" \
             -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-            -d '{"site_url":"https://nerdecoracoes-coder.github.io/Treino-rafael/","uri_allow_list":"https://nerdecoracoes-coder.github.io/**"}')
+            -d '{"site_url":"https://nerdecoracoes-coder.github.io/Treino-rafael/","uri_allow_list":"https://nerdecoracoes-coder.github.io/**","mailer_autoconfirm":true}')
           echo "HTTP $code"
           python3 -c "import json;d=json.load(open('resp.json'));print({k:d.get(k) for k in ('site_url','uri_allow_list','mailer_autoconfirm','disable_signup','smtp_host')} if isinstance(d,dict) else d)"
