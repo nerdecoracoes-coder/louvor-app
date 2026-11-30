@@ -1,0 +1,26 @@
+# Só leitura: as consultas que mais rodaram no banco NOVO do Somos desde a migração (pg_stat_statements).
+name: Sondar consultas do banco
+on:
+  workflow_dispatch:
+jobs:
+  consultas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      NEW_DB_URL: ${{ secrets.NEW_DB_URL }}
+    steps:
+      - name: Instalar cliente do Postgres 17
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+      - name: Mais chamadas
+        run: |
+          psql "$NEW_DB_URL" -At -F ' | ' -c "select 'desde: ' || stats_since from pg_stat_statements_info" || true
+          echo "=== por número de chamadas"
+          psql "$NEW_DB_URL" -At -F ' | ' -c "select calls, rows, round(rows::numeric/greatest(calls,1),1) as linhas_por_chamada, regexp_replace(left(query, 110), '\s+', ' ', 'g') from extensions.pg_stat_statements s where query not ilike '%pg_stat%' and query not ilike '%pg_catalog%' and query not ilike '%information_schema%' order by calls desc limit 14"
+          echo "=== por linhas devolvidas"
+          psql "$NEW_DB_URL" -At -F ' | ' -c "select rows, calls, regexp_replace(left(query, 110), '\s+', ' ', 'g') from extensions.pg_stat_statements s where query not ilike '%pg_stat%' and query not ilike '%pg_catalog%' and query not ilike '%information_schema%' order by rows desc limit 8"
+          echo "=== execuções recentes do sync"
+          psql "$NEW_DB_URL" -At -F ' | ' -c "select to_char(started_at,'MM-DD HH24:MI'), status, coalesce(stats::text,'') from public.sync_runs order by started_at desc limit 6" || true
+          echo "=== trabalho do cron"
+          psql "$NEW_DB_URL" -At -F ' | ' -c "select jobid, status, count(*) from cron.job_run_details where start_time > now() - interval '3 hours' group by 1,2 order by 1"
