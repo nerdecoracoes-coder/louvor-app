@@ -1,8 +1,8 @@
 -- Igreja de demonstração (fictícia): tudo genérico, para apresentar o Somos a pastores.
 -- Pode ser rodada de novo a qualquer momento: apaga a igreja de demonstração e as contas fictícias e recria tudo com datas a partir de hoje.
--- Entradas da demonstração (usuário e senha, sem precisar de e-mail): admin/admin123 (administrador), lider/lider123 (líder do Louvor), servo/servo123 (guitarrista do Louvor), membro/membro123 (membro sem ministério).
--- Só roda como administrador do banco (workflow "Montar igreja de demonstração"). As pessoas são contas sem senha (ninguém entra com elas), exceto as quatro entradas da demonstração acima.
--- A igreja não tem nenhum membro real e fica fora do perfil do desenvolvedor: só se entra nela com as entradas acima.
+-- Entrada da demonstração (usuário e senha, sem precisar de e-mail): admin / admin123. Os pontos de vista (líder, servo, membro) vêm do "Ver como" dentro do app.
+-- Só roda como administrador do banco (workflow "Montar igreja de demonstração"). As pessoas são contas sem senha (ninguém entra com elas), exceto a entrada da demonstração acima.
+-- A igreja não tem nenhum membro real e fica fora do perfil do desenvolvedor: só se entra nela com a entrada acima.
 do $demo$
 declare
   v_org uuid := gen_random_uuid();
@@ -14,8 +14,8 @@ declare
   t_louvor uuid; t_mm uuid; t_rec uuid; t_dia uuid; t_inf uuid;
   v_dom date := current_date + case when extract(dow from current_date)::int = 0 then 7 else 7 - extract(dow from current_date)::int end;
   v_svg text;
-  v_hash jsonb := jsonb_build_object('admin', '$2b$10$Meo/LVfg2K6Zo4FClKPJKOyZ6CaGUru.58Lwa8/n0BcETy3b5YAmO', 'lider', '$2b$10$i.mOgPPcm6y609d0q2bzK.0FxR7IUPuZilM5tgPpc7aXB6OeXOreG',
-    'servo', '$2b$10$pOQaAu/i3jkynwxHRJseJueZuZpMX2DF5xviKLwp7pYKEI6wFSGdq', 'membro', '$2b$10$ksmCgk4NAFg1dDv8BVOLE.LZFAYaiVtu6kfMwmg1blhnzfaKgsqIa');
+  v_hash jsonb := jsonb_build_object('admin', '$2b$10$Meo/LVfg2K6Zo4FClKPJKOyZ6CaGUru.58Lwa8/n0BcETy3b5YAmO',
+    'x', '');
   v_who text;
 begin
   delete from public.organizations where name = v_name;
@@ -24,7 +24,7 @@ begin
   -- pessoas (contas sem senha e sem como entrar)
   for v_i in 1..array_length(v_nome, 1) loop
     v_id := gen_random_uuid(); v_u := v_u || v_id;
-    v_who := case v_i when 1 then 'admin' when 3 then 'lider' when 5 then 'servo' when 22 then 'membro' end;
+    v_who := case v_i when 1 then 'admin' end;
     insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
       confirmation_token, recovery_token, email_change, email_change_token_new, email_change_token_current, phone_change, phone_change_token, reauthentication_token)
     values ('00000000-0000-0000-0000-000000000000', v_id, 'authenticated', 'authenticated', format('%s@demo.somos.invalid', coalesce(v_who, 'pessoa' || v_i)), coalesce(v_hash->>v_who, ''), now(),

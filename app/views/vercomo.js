@@ -1,16 +1,16 @@
 // "Ver como": o desenvolvedor escolhe o ponto de vista com que enxerga o app (visitante, servo, líder, administrador) e uma faixa avisa que a simulação está ligada.
-import { state, esc, icon, sheet, realDeveloper, getVerComo, setVerComo, verComoLabel, go } from "../core.js";
+import { state, esc, icon, sheet, canVerComo, isDemoAdmin, getVerComo, setVerComo, verComoLabel, go } from "../core.js";
 
 const reload = () => { go("/"); document.dispatchEvent(new Event("session-reload")); };
 
 export function openVerComo() {
-  if (!realDeveloper()) return;
+  if (!canVerComo()) return;
   const cur = getVerComo(), same = (a, b) => (a?.tipo || "") === (b?.tipo || "") && (a?.team || "") === (b?.team || "");
-  const opts = [[null, "Eu mesmo (desenvolvedor)", "Vê tudo, com todos os recursos"],
+  const opts = [[null, isDemoAdmin() ? "Administrador (padrão)" : "Eu mesmo (desenvolvedor)", "Vê tudo, com todos os recursos"],
     [{ tipo: "visitante" }, "Membro sem ministério", "SOMOS Um, sem nenhum time"],
     [{ tipo: "admin" }, "Administrador da igreja", "Sem ser desenvolvedor"],
     ...(state.orgTeams || []).flatMap((t) => [[{ tipo: "lider", team: t.id }, `Líder · ${t.name}`, "Como quem lidera este time"], [{ tipo: "servo", team: t.id }, `Servo · ${t.name}`, "Como quem só participa deste time"]])];
-  const s = sheet(`<h3>Ver o app como…</h3><p class="small muted" style="margin-top:-6px">Muda o que a tela mostra. Os dados continuam sendo lidos com o seu acesso de desenvolvedor.</p>
+  const s = sheet(`<h3>Ver o app como…</h3><p class="small muted" style="margin-top:-6px">Muda o que a tela mostra. Os dados continuam sendo lidos com o seu acesso normal.</p>
     <div class="list">${opts.map(([v, t, d], i) => `<button class="li" data-vc="${i}"><span class="grow"><span class="t">${esc(t)}</span><span class="s">${esc(d)}</span></span>${same(v, cur) ? icon("check", "chev") : ""}</button>`).join("")}</div>`);
   s.el.addEventListener("click", (e) => {
     const b = e.target.closest("[data-vc]"); if (!b) return;

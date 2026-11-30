@@ -1,5 +1,5 @@
 // Inicialização, estrutura (cabeçalho + navegação) e roteamento.
-import { realDeveloper, viewAsLeader, sb, configured, state, menuShow, refreshMenu, route, matchRoute, go, isEditPath, canGoBack, trackNav, leaveEdit, icon, esc, attr, avatar, teamBadge, loadSession, selectOrg, setSpace, findTeam, sheet, on, toast, hasRepertoire, isRepertoireStaff, isAdmin, teamOnly, blockedInTeamOnly, isStaff, canManageTeam, applyOrgTheme, errMsg, teamHasRepertoire, teamTypeLabel, teamHas, isGuest, canChamados, hasServos, getTheme, setTheme, applyTheme, myName, headerActions, confirmDialog } from "./core.js";
+import { canVerComo, viewAsLeader, sb, configured, state, menuShow, refreshMenu, route, matchRoute, go, isEditPath, canGoBack, trackNav, leaveEdit, icon, esc, attr, avatar, teamBadge, loadSession, selectOrg, setSpace, findTeam, sheet, on, toast, hasRepertoire, isRepertoireStaff, isAdmin, teamOnly, blockedInTeamOnly, isStaff, canManageTeam, applyOrgTheme, errMsg, teamHasRepertoire, teamTypeLabel, teamHas, isGuest, canChamados, hasServos, getTheme, setTheme, applyTheme, myName, headerActions, confirmDialog } from "./core.js";
 import * as home from "./views/home.js";
 import * as servico from "./views/servico.js";
 import * as multimidia from "./views/multimidia.js";
@@ -197,7 +197,7 @@ function openMenu() {
   wrap.innerHTML = `<aside class="drawer" role="dialog" aria-modal="true" aria-label="Menu">
     <a class="dprofile" href="#/perfil">${avatar({ ...state.profile, display_name: myName() }, 52, false)}<span class="grow"><b class="ellipsis">${esc(myName())}</b><small class="ellipsis">${esc(state.user?.email || "")}</small></span>${icon("chevronRight", "chev")}</a>
     <nav class="dmenu">${build()}</nav>
-    <div class="dfoot">${realDeveloper() ? `<button data-menuact="vercomo">${icon("eye")}<span>${state.verComo ? "Trocar visão" : "Ver como…"}</span></button>` : ""}<button data-menuact="theme">${icon(getTheme() === "light" ? "moon" : "sun")}<span>${getTheme() === "light" ? "Tema escuro" : "Tema claro"}</span></button><button data-menuact="logout">${icon("logout")}<span>Sair da conta</span></button></div></aside>`;
+    <div class="dfoot">${canVerComo() ? `<button data-menuact="vercomo">${icon("eye")}<span>${state.verComo ? "Trocar visão" : "Ver como…"}</span></button>` : ""}<button data-menuact="theme">${icon(getTheme() === "light" ? "moon" : "sun")}<span>${getTheme() === "light" ? "Tema escuro" : "Tema claro"}</span></button><button data-menuact="logout">${icon("logout")}<span>Sair da conta</span></button></div></aside>`;
   document.body.appendChild(wrap);
   document.body.classList.add("noscroll");
   const close = () => { wrap.classList.add("out"); document.body.classList.remove("noscroll"); setTimeout(() => wrap.remove(), 200); window.removeEventListener("hashchange", close); document.removeEventListener("keydown", esc2); document.removeEventListener("menu-changed", redo); };

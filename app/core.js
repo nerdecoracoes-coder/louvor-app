@@ -48,6 +48,9 @@ export const RESTRICT_TO_TEAMS = true;
 export const CHURCH_SIGNUP = false;
 // modo desenvolvedor (profiles.is_developer, ligado só pelo SQL Editor): enxerga o app completo enquanto o resto não é liberado
 export const realDeveloper = () => state.profile?.is_developer === true;
+// "Ver como" é do desenvolvedor e da conta de demonstração (admin da igreja fictícia), de mais ninguém
+export const isDemoAdmin = () => state.user?.email === "admin@demo.somos.invalid";
+export const canVerComo = () => realDeveloper() || isDemoAdmin();
 export const isDeveloper = () => realDeveloper() && !state.verComo;   // "ver como" desliga o modo desenvolvedor na interface
 export const teamOnly = () => globalThis.SOMOS_OPEN !== true && !isDeveloper() && state.myTeams.length > 0 && (!!state.org?.team_only || (RESTRICT_TO_TEAMS && !isAdmin()));
 // caminhos que ficam fechados nesse modo (nada além do que é do time e da própria pessoa)
@@ -447,7 +450,7 @@ export function verComoLabel(v = state.verComo) {
 }
 function applyVerComo() {
   state.verComo = null;
-  const v = realDeveloper() ? getVerComo() : null;
+  const v = canVerComo() ? getVerComo() : null;
   if (!v || !state.org) return;
   const team = (state.orgTeams || []).find((x) => x.id === v.team);
   if ((v.tipo === "lider" || v.tipo === "servo") && !team) return;   // time de outra igreja: ignora

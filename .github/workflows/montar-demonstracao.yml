@@ -29,7 +29,7 @@ jobs:
           URL=$(sed -n 's/.*supabaseUrl: *"\(https:[^"]*\)".*/\1/p' config.js | head -1)
           KEY=$(sed -n 's/.*supabaseAnonKey: *"\([^"]*\)".*/\1/p' config.js | head -1)
           echo "Projeto do app: $URL"
-          for u in admin:admin123 lider:lider123 servo:servo123 membro:membro123; do
+          for u in admin:admin123; do
             n=${u%%:*}; p=${u##*:}
             code=$(curl -s -o /tmp/r.json -w '%{http_code}' -X POST "$URL/auth/v1/token?grant_type=password" -H "apikey: $KEY" -H 'Content-Type: application/json' -d "{\"email\":\"$n@demo.somos.invalid\",\"password\":\"$p\"}")
             echo "$n: HTTP $code"
