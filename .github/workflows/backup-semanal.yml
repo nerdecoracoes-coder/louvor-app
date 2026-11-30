@@ -1,0 +1,57 @@
+# Backup semanal CRIPTOGRAFADO do Somos e do Evolute (banco + usuários + arquivos do Storage), guardado por 90 dias em "Artifacts".
+# Se o Supabase bloquear de novo, a recuperação leva minutos (veja docs/recuperacao.md).
+# Segredos: NEW_DB_URL, EVO_NEW_DB_URL, SUPABASE_ACCESS_TOKEN e BACKUP_PASSPHRASE (a senha de criptografia: guarde uma cópia sua em local seguro).
+name: Backup semanal
+on:
+  schedule:
+    - cron: "17 6 * * 0"      # domingo, 03h17 no horário de Brasília
+  workflow_dispatch:
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [somos, evolute]
+    env:
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      DB_URL: ${{ matrix.app == 'somos' && secrets.NEW_DB_URL || secrets.EVO_NEW_DB_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar cliente do Postgres 17
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+      - name: Conferir segredos
+        run: |
+          test -n "$BACKUP_PASSPHRASE" || { echo "Falta o segredo BACKUP_PASSPHRASE (senha de criptografia do backup)."; exit 1; }
+          test -n "$DB_URL" || { echo "Falta o endereço do banco de ${{ matrix.app }}."; exit 1; }
+      - name: Banco e usuários
+        run: |
+          mkdir -p bk
+          pg_dump "$DB_URL" --schema=public --no-owner -Fc -f bk/public.dump
+          pg_dump "$DB_URL" --data-only --no-owner --table=auth.users --table=auth.identities -Fc -f bk/auth.dump
+          ls -la bk
+      - name: Arquivos do Storage
+        run: |
+          REF=$(printf '%s' "$DB_URL" | sed -n 's#^postgres\(ql\)\?://postgres\.\([a-z0-9]*\):.*#\2#p')
+          psql "$DB_URL" -At -F $'\t' -c "select bucket_id, name, coalesce((metadata->>'size')::bigint,0) from storage.objects order by 1,2" > lista.tsv
+          echo "arquivos no Storage: $(wc -l < lista.tsv)  tamanho: $(awk -F'\t' '{s+=$3} END {printf "%.1f MB", s/1e6}' lista.tsv)"
+          if [ "$(awk -F'\t' '{s+=$3} END {print s+0}' lista.tsv)" -gt 400000000 ]; then echo "Storage maior que 400 MB: pulei os arquivos (só banco)."; exit 0; fi
+          if [ ! -s lista.tsv ]; then echo "sem arquivos"; exit 0; fi
+          export SERVICE_KEY=$(curl -sS "https://api.supabase.com/v1/projects/$REF/api-keys?reveal=true" -H "Authorization: Bearer $TOKEN" | python3 -c "import json,sys; print(next(k['api_key'] for k in json.load(sys.stdin) if k.get('name')=='service_role'))")
+          echo "::add-mask::$SERVICE_KEY"
+          python3 .github/scripts/backup_storage.py "$REF" bk/storage lista.tsv
+      - name: Compactar e criptografar
+        run: |
+          D=$(date -u +%Y-%m-%d)
+          tar czf bk.tgz -C bk .
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:BACKUP_PASSPHRASE -in bk.tgz -out "backup-${{ matrix.app }}-$D.tgz.enc"
+          ls -la backup-*.enc
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backup-${{ matrix.app }}
+          path: backup-*.enc
+          retention-days: 90

@@ -27,12 +27,19 @@ export function createClient(url, anonKey) {
     refreshTimer = setTimeout(() => refresh().catch(() => {}), Math.max(ms, 1000));
   }
 
+  // Servidor fora do ar (bloqueio do plano, manutenção) ou sem internet: mensagem em português, em vez do erro técnico em inglês.
+  const UNAVAILABLE = "O servidor está temporariamente indisponível. Seus dados estão seguros. Tente de novo em alguns minutos.";
+  const OFFLINE = "Sem conexão com a internet. Verifique a rede e tente de novo.";
   async function authReq(path, body, method = "POST", token) {
-    const r = await fetch(`${url}/auth/v1${path}`, {
-      method, headers: { apikey: anonKey, "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
-    });
+    let r;
+    try {
+      r = await fetch(`${url}/auth/v1${path}`, {
+        method, headers: { apikey: anonKey, "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    } catch { throw new AuthError(OFFLINE, "offline"); }
     const j = await r.json().catch(() => ({}));
+    if (r.status === 402 || r.status === 502 || r.status === 503 || r.status === 504 || /restricted|exceed_.*quota/i.test(`${j.message ?? ""} ${j.msg ?? ""} ${j.code ?? ""}`)) throw new AuthError(UNAVAILABLE, "unavailable");
     if (!r.ok) throw new AuthError(j.msg || j.error_description || j.message || j.error || `Erro ${r.status}`, j.error_code || j.code);
     return j;
   }

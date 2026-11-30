@@ -1,0 +1,38 @@
+# Vigilância diária: se algo estiver gastando demais, ESTE FLUXO FALHA e o GitHub te avisa por e-mail, bem antes do bloqueio do Supabase.
+# Olha: (1) requisições nas últimas 24 h, (2) tamanho do banco, (3) laço do sincronismo do Drive (muitas rodadas por hora).
+name: Vigiar consumo
+on:
+  schedule:
+    - cron: "43 11 * * *"     # todo dia, 08h43 no horário de Brasília
+  workflow_dispatch:
+jobs:
+  vigiar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SOMOS: ${{ secrets.NEW_DB_URL }}
+      EVO: ${{ secrets.EVO_NEW_DB_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar cliente do Postgres 17
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+      - name: Conferir consumo
+        run: |
+          ref() { printf '%s' "$1" | sed -n 's#^postgres\(ql\)\?://postgres\.\([a-z0-9]*\):.*#\2#p'; }
+          bad=0
+          for par in "Somos:$SOMOS" "Evolute:$EVO"; do
+            nome=${par%%:*}; url=${par#*:}; r=$(ref "$url")
+            curl -sS -H "Authorization: Bearer $TOKEN" "https://api.supabase.com/v1/projects/$r/analytics/endpoints/usage.api-counts?interval=1day" -o u.json
+            req=$(python3 -c "import json;d=json.load(open('u.json'));print(sum((x.get('total_rest_requests',0)+x.get('total_auth_requests',0)+x.get('total_storage_requests',0)) for x in (d.get('result') or [])))")
+            mb=$(psql "$url" -Atc "select (pg_database_size(current_database())/1048576)::int")
+            echo "$nome: $req requisições nas últimas 24 h | banco $mb MB (limite 500 MB)"
+            [ "$req" -gt 150000 ] && { echo "::error::$nome: $req requisições em 24 h (limite de alerta 150 mil). Algo está gastando demais."; bad=1; }
+            [ "$mb" -gt 400 ] && { echo "::error::$nome: banco com $mb MB, perto do limite de 500 MB."; bad=1; }
+          done
+          runs=$(psql "$SOMOS" -Atc "select count(*) from public.sync_runs where started_at > now() - interval '1 hour'")
+          echo "Somos: $runs rodadas do sincronismo do Drive na última hora (normal: 4)"
+          [ "$runs" -gt 12 ] && { echo "::error::Somos: $runs rodadas do sync do Drive em 1 hora (normal: 4). Possível laço, como o que estourou a cota."; bad=1; }
+          exit $bad
