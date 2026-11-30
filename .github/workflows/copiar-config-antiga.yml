@@ -1,0 +1,14 @@
+# Copia a configuração de login (Google) do Evolute antigo para o novo e baixa a função push-notify. Não imprime chaves.
+name: Copiar configuração da conta antiga
+on:
+  workflow_dispatch:
+jobs:
+  copiar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      EVO_OLD_TOKEN: ${{ secrets.EVO_OLD_TOKEN }}
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/scripts/copiar_config_antiga.py
