@@ -1,0 +1,13 @@
+# Só LÊ a conta antiga do Supabase (funções, nomes de segredos, configuração de login). Não imprime chaves.
+name: Inventário da conta antiga
+on:
+  workflow_dispatch:
+jobs:
+  ler:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      EVO_OLD_TOKEN: ${{ secrets.EVO_OLD_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/scripts/inventario_antigo.py
