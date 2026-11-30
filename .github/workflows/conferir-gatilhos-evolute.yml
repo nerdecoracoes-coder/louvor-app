@@ -1,22 +1,36 @@
 name: Conferir gatilhos do Evolute
 on:
   workflow_dispatch:
+    inputs:
+      aplicar:
+        description: "sim = trocar o endereço antigo pelo novo nas funções ev_push_*"
+        default: "nao"
 jobs:
   ver:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      OLD: ${{ secrets.EVO_OLD_DB_URL }}
       NEW: ${{ secrets.EVO_NEW_DB_URL }}
+      OLDREF: nzkjpeggckvjhfsyluar
+      NEWREF: ysfihsnogkpsgmgchxza
     steps:
       - name: Instalar cliente do Postgres 17
         run: |
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -y postgresql-client-17
-      - name: Comparar
+      - name: Funções (segredos escondidos)
         run: |
-          Q1="select 'TRIGGER '||n.nspname||'.'||c.relname||' '||t.tgname||' -> '||p.proname from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace join pg_proc p on p.oid=t.tgfoid where not t.tgisinternal and n.nspname not in ('auth','storage','realtime','supabase_functions','extensions','_realtime','pgsodium','vault','net') order by 1"
-          Q2="select 'FUNCAO '||n.nspname||'.'||p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and (pg_get_functiondef(p.oid) ilike '%push-notify%' or pg_get_functiondef(p.oid) ilike '%net.http_post%' or pg_get_functiondef(p.oid) ilike '%functions/v1%')"
-          Q3="select 'EXTENSAO '||extname from pg_extension where extname in ('pg_net','pg_cron','http')"
-          Q4="select 'WEBHOOK-LEGADO '||count(*) from pg_trigger t join pg_proc p on p.oid=t.tgfoid where p.proname='http_request'"
-          for n in OLD NEW; do echo "=== $n"; for q in "$Q1" "$Q2" "$Q3" "$Q4"; do psql "${!n}" -At -c "$q"; done; done
+          for f in ev_push_hook ev_push_fire; do
+            echo "##### $f"
+            psql "$NEW" -At -c "select pg_get_functiondef('public.$f'::regproc)" | sed -E "s/(Bearer |secret['\"]?[ :=,]+['\"]?)[A-Za-z0-9._-]{20,}/\1***/g; s/[A-Za-z0-9._-]{60,}/***/g"
+          done
+      - name: Aplicar troca de endereço
+        if: ${{ inputs.aplicar == 'sim' }}
+        run: |
+          for f in ev_push_hook ev_push_fire; do
+            psql "$NEW" -At -c "select pg_get_functiondef('public.$f'::regproc)" > def_$f.sql
+            grep -c "$OLDREF" def_$f.sql || true
+            sed -i "s/$OLDREF/$NEWREF/g" def_$f.sql
+            psql "$NEW" -v ON_ERROR_STOP=1 -q -f def_$f.sql
+          done
+          for f in ev_push_hook ev_push_fire; do echo "$f -> antigo:$(psql "$NEW" -At -c "select pg_get_functiondef('public.$f'::regproc)" | grep -c $OLDREF) novo:$(psql "$NEW" -At -c "select pg_get_functiondef('public.$f'::regproc)" | grep -c $NEWREF)"; done
