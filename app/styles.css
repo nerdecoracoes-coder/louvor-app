@@ -1631,3 +1631,9 @@ label.li input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--a
 .li.unav > :not(.grow), .li.unav .grow > :not(.danger-t), .pcard.unav > :not(.grow), .pcard.unav .grow > :not(.danger-t) { opacity: .45; }
 .li.unav .danger-t, .pcard.unav .danger-t { font-weight: 600; }
 .pcard small.danger-t { color: var(--danger); }
+
+/* Ver como (desenvolvedor): faixa flutuante acima da barra de baixo */
+#vcbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(78px + env(safe-area-inset-bottom)); z-index: 60; max-width: calc(100vw - 24px); display: flex; align-items: center; gap: 8px;
+  padding: 6px 8px 6px 12px; border-radius: 999px; background: var(--surface); color: var(--text); border: 1px solid var(--accent); box-shadow: 0 6px 20px rgba(0,0,0,.35); font-size: 12.5px; }
+#vcbar span { min-width: 0; display: inline-flex; align-items: center; gap: 6px; }
+#vcbar button { border: 0; border-radius: 999px; padding: 6px 10px; background: rgba(var(--w), .1); color: var(--accent); font-weight: 600; font-size: 12.5px; }

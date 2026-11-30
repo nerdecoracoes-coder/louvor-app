@@ -47,7 +47,8 @@ export const RESTRICT_TO_TEAMS = true;
 // Quando o sistema de igreja for liberado, basta ligar CHURCH_SIGNUP e/ou desligar team_only da igreja.
 export const CHURCH_SIGNUP = false;
 // modo desenvolvedor (profiles.is_developer, ligado só pelo SQL Editor): enxerga o app completo enquanto o resto não é liberado
-export const isDeveloper = () => state.profile?.is_developer === true;
+export const realDeveloper = () => state.profile?.is_developer === true;
+export const isDeveloper = () => realDeveloper() && !state.verComo;   // "ver como" desliga o modo desenvolvedor na interface
 export const teamOnly = () => globalThis.SOMOS_OPEN !== true && !isDeveloper() && state.myTeams.length > 0 && (!!state.org?.team_only || (RESTRICT_TO_TEAMS && !isAdmin()));
 // caminhos que ficam fechados nesse modo (nada além do que é do time e da própria pessoa)
 export function blockedInTeamOnly(path) {
@@ -81,7 +82,7 @@ export async function refreshMenu(force = false) {
   menuAt = Date.now();
   try {
     const m = await sb.rpc("my_menu", { p_org: state.org.id });
-    const next = m.error ? null : m.data;
+    const next = menuForVerComo(m.error ? null : m.data);
     if (JSON.stringify(next) !== JSON.stringify(state.menu)) { state.menu = next; document.dispatchEvent(new Event("menu-changed")); }
   } catch {}
 }
@@ -434,11 +435,40 @@ export async function loadSession() {
   try { sel = localStorage.getItem("louvor.org"); } catch {}
   await selectOrg(state.orgs.find((o) => o.org_id === sel)?.org_id || state.orgs[0]?.org_id || null, false);
 }
+// "Ver como" (só desenvolvedor): simula na interface o ponto de vista de visitante, servo, líder ou administrador.
+// Muda apenas o que o app mostra; os dados continuam sendo lidos com o acesso do desenvolvedor.
+const VC_KEY = "somos.verComo";
+export function getVerComo() { try { return JSON.parse(localStorage.getItem(VC_KEY) || "null"); } catch { return null; } }
+export function setVerComo(v) { try { v ? localStorage.setItem(VC_KEY, JSON.stringify(v)) : localStorage.removeItem(VC_KEY); } catch { /* sem armazenamento */ } }
+export function verComoLabel(v = state.verComo) {
+  if (!v) return "";
+  const t = (state.orgTeams || []).find((x) => x.id === v.team)?.name || "";
+  return v.tipo === "lider" ? `Líder · ${t}` : v.tipo === "servo" ? `Servo · ${t}` : v.tipo === "admin" ? "Administrador da igreja" : "Membro sem ministério (SOMOS Um)";
+}
+function applyVerComo() {
+  state.verComo = null;
+  const v = realDeveloper() ? getVerComo() : null;
+  if (!v || !state.org) return;
+  const team = (state.orgTeams || []).find((x) => x.id === v.team);
+  if ((v.tipo === "lider" || v.tipo === "servo") && !team) return;   // time de outra igreja: ignora
+  state.verComo = v;
+  const mine = team ? [{ ...team, is_leader: v.tipo === "lider" }] : [];
+  state.role = v.tipo === "admin" ? "admin" : "member";
+  state.myTeams = mine; state.leaderOf = new Set(mine.filter((x) => x.is_leader).map((x) => x.id)); state.agendaCoord = false;
+  state.access = { developer: false, admin: v.tipo === "admin", member: true, general_leader: null, secretary: null, people: [], networks: [],
+    leader_of: [...state.leaderOf], member_of: mine.map((x) => x.id) };
+  state.menu = menuForVerComo(state.menu);
+}
+export function menuForVerComo(m) {
+  const v = state.verComo; if (!v) return m;
+  const inTeam = v.tipo === "servo" || v.tipo === "lider";
+  return { ...(m || {}), scales: inTeam, rosters: inTeam };
+}
 export async function selectOrg(orgId, persist = true) {
   const m = state.orgs.find((o) => o.org_id === orgId);
   state.org = m?.organizations || null;
   state.role = m?.role || null;
-  state.myTeams = []; state.leaderOf = new Set(); state.agendaCoord = false; state.access = null; state.mods = null; state.menu = null;
+  state.myTeams = []; state.leaderOf = new Set(); state.agendaCoord = false; state.access = null; state.mods = null; state.menu = null; state.verComo = null;
   if (persist) try { localStorage.setItem("louvor.org", orgId || ""); } catch {}
   if (state.org) {
     // coluna nova: se a atualização do banco ainda não foi aplicada, segue sem ela
@@ -455,6 +485,7 @@ export async function selectOrg(orgId, persist = true) {
     // atalhos pessoais do menu por público (se a atualização do banco ainda não foi aplicada, o menu fica como antes)
     try { const m = await sb.rpc("my_menu", { p_org: state.org.id }); state.menu = m.error ? null : m.data; } catch { state.menu = null; }
     await loadRoleIcons();
+    applyVerComo();
   }
   if (state.space) state.space = findTeam(state.space.id); // dados atualizados do time
   if (persist || !state.space) restoreSpace();

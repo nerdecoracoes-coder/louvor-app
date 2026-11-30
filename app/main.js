@@ -1,5 +1,5 @@
 // Inicialização, estrutura (cabeçalho + navegação) e roteamento.
-import { viewAsLeader, sb, configured, state, menuShow, refreshMenu, route, matchRoute, go, isEditPath, canGoBack, trackNav, leaveEdit, icon, esc, attr, avatar, teamBadge, loadSession, selectOrg, setSpace, findTeam, sheet, on, toast, hasRepertoire, isRepertoireStaff, isAdmin, teamOnly, blockedInTeamOnly, isStaff, canManageTeam, applyOrgTheme, errMsg, teamHasRepertoire, teamTypeLabel, teamHas, isGuest, canChamados, hasServos, getTheme, setTheme, applyTheme, myName, headerActions, confirmDialog } from "./core.js";
+import { realDeveloper, viewAsLeader, sb, configured, state, menuShow, refreshMenu, route, matchRoute, go, isEditPath, canGoBack, trackNav, leaveEdit, icon, esc, attr, avatar, teamBadge, loadSession, selectOrg, setSpace, findTeam, sheet, on, toast, hasRepertoire, isRepertoireStaff, isAdmin, teamOnly, blockedInTeamOnly, isStaff, canManageTeam, applyOrgTheme, errMsg, teamHasRepertoire, teamTypeLabel, teamHas, isGuest, canChamados, hasServos, getTheme, setTheme, applyTheme, myName, headerActions, confirmDialog } from "./core.js";
 import * as home from "./views/home.js";
 import * as servico from "./views/servico.js";
 import * as multimidia from "./views/multimidia.js";
@@ -40,6 +40,7 @@ import * as integracoes from "./views/integracoes.js";
 import * as carteira from "./views/carteira.js";
 import * as chamados from "./views/chamados.js";
 import * as disponibilidade from "./views/disponibilidade.js";
+import { openVerComo, mountVerComoBar } from "./views/vercomo.js";
 import * as extras from "./views/extras.js";
 import { teamShortcuts, churchShortcuts, churchNav, alsoOnScreen } from "./lib/shortcuts.js";
 import { openPlayer, closePlayer } from "./player/view.js";
@@ -196,13 +197,14 @@ function openMenu() {
   wrap.innerHTML = `<aside class="drawer" role="dialog" aria-modal="true" aria-label="Menu">
     <a class="dprofile" href="#/perfil">${avatar({ ...state.profile, display_name: myName() }, 52, false)}<span class="grow"><b class="ellipsis">${esc(myName())}</b><small class="ellipsis">${esc(state.user?.email || "")}</small></span>${icon("chevronRight", "chev")}</a>
     <nav class="dmenu">${build()}</nav>
-    <div class="dfoot"><button data-menuact="theme">${icon(getTheme() === "light" ? "moon" : "sun")}<span>${getTheme() === "light" ? "Tema escuro" : "Tema claro"}</span></button><button data-menuact="logout">${icon("logout")}<span>Sair da conta</span></button></div></aside>`;
+    <div class="dfoot">${realDeveloper() ? `<button data-menuact="vercomo">${icon("eye")}<span>${state.verComo ? "Trocar visão" : "Ver como…"}</span></button>` : ""}<button data-menuact="theme">${icon(getTheme() === "light" ? "moon" : "sun")}<span>${getTheme() === "light" ? "Tema escuro" : "Tema claro"}</span></button><button data-menuact="logout">${icon("logout")}<span>Sair da conta</span></button></div></aside>`;
   document.body.appendChild(wrap);
   document.body.classList.add("noscroll");
   const close = () => { wrap.classList.add("out"); document.body.classList.remove("noscroll"); setTimeout(() => wrap.remove(), 200); window.removeEventListener("hashchange", close); document.removeEventListener("keydown", esc2); document.removeEventListener("menu-changed", redo); };
   const esc2 = (e) => { if (e.key === "Escape") close(); };
   wrap.addEventListener("click", async (e) => {
     const act = e.target.closest("[data-menuact]")?.dataset.menuact;
+    if (act === "vercomo") { close(); return openVerComo(); }
     if (act === "switch") { close(); return spaceSwitcher(); }
     if (act === "theme") { const nt = getTheme() === "light" ? "dark" : "light"; setTheme(nt); const b = e.target.closest("[data-menuact]"); b.innerHTML = `${icon(nt === "light" ? "moon" : "sun")}<span>${nt === "light" ? "Tema escuro" : "Tema claro"}</span>`; return; }
     if (act === "logout") {
@@ -318,6 +320,7 @@ document.addEventListener("menu-changed", () => {   // o servidor liberou/escond
   if (nav && nav.dataset.key !== navKey()) { renderShell(); render(); }
 });
 document.addEventListener("org-changed", () => {
+  mountVerComoBar();
   if (!document.getElementById("view")) return;
   // time ou recursos mudaram: refaz o topo e o menu
   const nav = document.querySelector(".bottomnav");

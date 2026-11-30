@@ -660,6 +660,21 @@ with sync_playwright() as pw:
     dani.locator(".sheet .list input").first.check(); dani.locator("#ok").click()
     expect(dani.locator("body")).to_contain_text("Rede Norte", timeout=10000)
     ok("SOMOS Chamados: desenvolvedor cria rede de supervisão")
+    # "Ver como": o desenvolvedor enxerga como servo, líder e membro sem ministério
+    def ver_como(opcao):
+        dani.goto(BASE + "/#/"); dani.wait_for_timeout(500); dani.locator(".menubtn").click(); dani.locator("[data-menuact=vercomo]").click()
+        dani.locator(".sheet [data-vc]", has_text=opcao).click(); dani.wait_for_timeout(1500)
+    def menu_texto():
+        dani.locator(".menubtn").click(); dani.wait_for_timeout(300); t = dani.locator(".drawer .dmenu").inner_text(); dani.keyboard.press("Escape"); dani.wait_for_timeout(300); return t
+    ver_como("Servo · Louvor Esperança")
+    expect(dani.locator("#vcbar")).to_contain_text("Servo", timeout=10000)
+    t = menu_texto(); assert "Indisponibilidades" in t and "Disponibilidade\n" not in t + "\n", t
+    ver_como("Líder · Louvor Esperança")
+    t = menu_texto(); assert "Disponibilidade" in t and "Indisponibilidades" not in t, t
+    ver_como("Membro sem ministério")
+    expect(dani.locator("#vcbar")).to_contain_text("sem ministério"); assert "Indisponibilidades" not in menu_texto()
+    dani.locator("#vcbar [data-vc-do=sair]").click(); dani.wait_for_timeout(1500); expect(dani.locator("#vcbar")).to_have_count(0)
+    ok("Ver como: servo, líder e membro sem ministério; sair da simulação")
     cx.close()
 
     # ------------------------------------------------------------------ várias organizações

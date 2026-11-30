@@ -35,3 +35,7 @@ Referência: `referencia-visual.jpg` (3 celulares: Testemunhos, Início, Edifica
 ## Indisponibilidade por time (bloqueio total)
 - Cada bloqueio pertence a um time (`unavailability.team_id`); bloqueios antigos sem time valem para todos os times da pessoa. A tela do servo (Indisponibilidades) e a do líder (Disponibilidade) só mostram o time aberto.
 - Na escala, pessoa indisponível aparece opaca com "Participante indisponível" em vermelho e **não pode ser escolhida nem sugerida**; o banco também recusa (`participant_unavailable`). Se a pessoa retirar o bloqueio, volta a poder ser escalada.
+
+## Ver como (só desenvolvedor)
+- Menu lateral → "Ver como…": membro sem ministério (SOMOS Um), administrador, líder de um time ou servo de um time. Uma faixa flutuante "Vendo como: …" (Trocar / Sair) fica acima da barra de baixo enquanto a simulação está ligada.
+- Só muda o que a interface mostra (`state.verComo` em `app/core.js`); os dados continuam lidos com o acesso de desenvolvedor.
