@@ -150,11 +150,12 @@ const clearPending = () => { try { localStorage.removeItem("louvor.pendingInvite
 export function onboarding(el) {
   let pending = null; try { pending = localStorage.getItem("louvor.pendingInvite"); } catch {}
   if (pending) return go(`/convite/${pending}`);
-  el.innerHTML = authShell(`${logo()}<h1>Olá, ${esc((state.profile?.full_name || "").split(" ")[0])}!</h1>
-    <p class="sub">Sua conta está pronta. Crie a sua equipe de louvor ou entre em uma já existente.</p>
-    <div class="list menu"><a class="li" href="#/nova-equipe">${icon("mic")}<span class="grow"><span class="t">Criar minha equipe de louvor</span><span class="s">Você será o líder da equipe</span></span>${icon("chevronRight", "chev")}</a>
-      ${CHURCH_SIGNUP || isDeveloper() ? `<a class="li" href="#/nova-org">${icon("org")}<span class="grow"><span class="t">Cadastrar uma igreja</span><span class="s">Você será o administrador geral</span></span>${icon("chevronRight", "chev")}</a>` : ""}
-      <button class="li" id="paste">${icon("link")}<span class="grow"><span class="t">Tenho um link de convite</span><span class="s">Cole o link enviado pelo líder</span></span>${icon("chevronRight", "chev")}</button></div>
+  const first = esc((state.profile?.full_name || "").trim().split(" ")[0]);
+  el.innerHTML = authShell(`${logo()}<h1>${first ? `Olá, ${first}!` : "Bem-vindo(a)!"}</h1>
+    <p class="sub">Sua conta está pronta. Para começar, cadastre a sua igreja. Se você foi convidado, entre pelo link que recebeu.</p>
+    <div class="list menu"><a class="li" href="#/nova-org">${icon("org")}<span class="grow"><span class="t">Cadastrar minha igreja</span><span class="s">Você será o administrador. Depois cria os times e convida a equipe</span></span>${icon("chevronRight", "chev")}</a>
+      <button class="li" id="paste">${icon("link")}<span class="grow"><span class="t">Tenho um link de convite</span><span class="s">Cole o link enviado pelo líder ou pelo pastor</span></span>${icon("chevronRight", "chev")}</button></div>
+    <p class="center small muted mt">Só quer organizar um ministério de louvor? <a class="link" href="#/nova-equipe">Criar apenas uma equipe de louvor</a></p>
     <button class="btn ghost block mt" id="out">${icon("logout")} Sair da conta</button>`);
   el.querySelector("#paste").onclick = () => {
     const s = sheet(`<h3>Link de convite</h3><form id="pf"><label class="field"><input class="input" name="l" required placeholder="Cole aqui o link"></label><button class="btn primary block">Abrir convite</button></form>`);
@@ -197,9 +198,9 @@ function newOrgView() {
     const r = await sb.rpc("create_organization", { p_name: form.name.value, p_accent: readColor(form, "color"), p_subtitle: form.subtitle.value || null });
     if (r.error) { busy(btn, false); return toast(errMsg(r.error), "err"); }
     try { localStorage.setItem("louvor.org", r.data); } catch {}
-    toast("Igreja cadastrada. Agora crie o primeiro time.");
+    toast("Igreja cadastrada. Comece criando o primeiro time.");
     document.dispatchEvent(new Event("session-reload"));
-    setTimeout(() => go("/times/novo"), 250);
+    setTimeout(() => go("/igreja"), 250);
   };
 }
 

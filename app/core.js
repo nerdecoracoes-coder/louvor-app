@@ -43,9 +43,8 @@ export const isGuest = () => state.role === "guest";
 // sem a visão geral da igreja, sem a lista de times e sem entrar em times alheios. Para liberar de novo: false.
 // (só os testes automáticos ligam window.SOMOS_OPEN para enxergar tudo)
 export const RESTRICT_TO_TEAMS = true;
-// o app hoje é um aplicativo de equipe de louvor: quem se cadastra cria a sua equipe (espaço próprio, org.team_only) e só vê a página dela.
-// Quando o sistema de igreja for liberado, basta ligar CHURCH_SIGNUP e/ou desligar team_only da igreja.
-export const CHURCH_SIGNUP = false;
+// o primeiro passo de quem adota o app é cadastrar a igreja (instituição); a equipe de louvor avulsa fica como opção secundária.
+export const CHURCH_SIGNUP = true;
 // modo desenvolvedor (profiles.is_developer, ligado só pelo SQL Editor): enxerga o app completo enquanto o resto não é liberado
 export const realDeveloper = () => state.profile?.is_developer === true;
 // "Ver como" é do desenvolvedor e da conta de demonstração (admin da igreja fictícia), de mais ninguém
