@@ -89,7 +89,7 @@ async function eventForm(again, ev = null, picked = [], day = null) {
 // Cartão vermelho, fixo no início: escalas que o líder ainda precisa criar para eventos da agenda.
 export async function pendingScalesCard(teamId = null) {
   const r = await sb.rpc("my_pending_scales");
-  const rows = (r.error ? [] : r.data || []).filter((p) => !teamId || p.team_id === teamId);
+  const rows = (r.error ? [] : r.data || []).filter((p) => (!teamId || p.team_id === teamId) && (state.orgTeams || []).some((t) => t.id === p.team_id));   // só times da igreja aberta
   if (!rows.length) return "";
   return `<div class="pending" role="alert"><div class="pt">${icon("bell")}<b>${rows.length === 1 ? "Falta criar 1 escala" : `Faltam criar ${rows.length} escalas`}</b></div>
     ${rows.map((p) => `<a class="prow" href="#/escala/nova/${p.team_id}?evento=${p.event_id}"><span class="grow"><b>${esc(p.title)}</b><small>${esc(fDateLong(p.starts_at))} · ${fTime(p.starts_at)}${teamId ? "" : ` · ${esc(p.team_name)}`}</small></span><span class="go">Criar escala ${icon("chevronRight")}</span></a>`).join("")}</div>`;
