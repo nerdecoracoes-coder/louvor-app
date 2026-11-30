@@ -388,13 +388,20 @@ export async function blocksWidget(box, { compact }) {
   let filter = "me";
   const ppl = await people();
   // funções do usuário e quem compartilha alguma delas
-  const roleRows = await must(sb.from("team_member_roles").select("user_id,role_id").eq("org_id", state.org.id));
+  // tudo por time: só as pessoas do time aberto e só os bloqueios dele (bloqueios antigos, sem time, valem para todos os times da pessoa)
+  const teamId = state.space?.id || null;
+  const memberIds = teamId ? new Set((await must(sb.from("team_members").select("user_id").eq("team_id", teamId))).map((m) => m.user_id)) : null;
+  const inScope = (r) => !teamId || r.team_id === teamId || r.team_id == null;
+  let rq = sb.from("team_member_roles").select("user_id,role_id").eq("org_id", state.org.id);
+  if (teamId) rq = rq.eq("team_id", teamId);
+  const roleRows = await must(rq);
   const mine = new Set(roleRows.filter((r) => r.user_id === state.user.id).map((r) => r.role_id));
   const sameRole = new Set(roleRows.filter((r) => mine.has(r.role_id)).map((r) => r.user_id));
 
   async function draw() {
     const first = new Date(month); const last = new Date(month.getFullYear(), month.getMonth() + 1, 0);
-    const rows = await must(sb.from("unavailability").select("*").eq("org_id", state.org.id).lte("start_date", ymd(last)).gte("end_date", ymd(first)));
+    const rows = (await must(sb.from("unavailability").select("*").eq("org_id", state.org.id).lte("start_date", ymd(last)).gte("end_date", ymd(first))))
+      .filter((r) => inScope(r) && (!memberIds || memberIds.has(r.user_id)));
     const visible = rows.filter((r) => filter === "all" || r.user_id === state.user.id || (filter === "role" && sameRole.has(r.user_id)));
     const startDow = first.getDay();
     const cells = [];
@@ -420,7 +427,7 @@ export async function blocksWidget(box, { compact }) {
   }
   function blockLi(r, ppl) {
     const range = r.start_date === r.end_date ? fmtD(r.start_date) : `${fmtD(r.start_date)} a ${fmtD(r.end_date)}`;
-    return `<div class="li">${avatar(ppl.get(r.user_id), 36, false)}<span class="grow"><span class="t">${esc(personName(ppl, r.user_id))}</span><span class="s">${range}${r.all_day ? " · dia todo" : ` · ${r.start_time.slice(0, 5)}–${r.end_time.slice(0, 5)}`}${r.note ? " · " + esc(r.note) : ""}</span></span>
+    return `<div class="li">${avatar(ppl.get(r.user_id), 36, false)}<span class="grow"><span class="t">${esc(personName(ppl, r.user_id))}</span><span class="s">${range}${r.team_id == null && teamId ? " · todos os times" : ""}${r.all_day ? " · dia todo" : ` · ${r.start_time.slice(0, 5)}–${r.end_time.slice(0, 5)}`}${r.note ? " · " + esc(r.note) : ""}</span></span>
       ${r.user_id === state.user.id ? `<button class="iconbtn" data-delblk="${r.id}" aria-label="Remover">${icon("trash")}</button>` : ""}</div>`;
   }
   const fmtD = (s) => s.split("-").reverse().slice(0, 2).join("/");
@@ -457,7 +464,7 @@ export async function blocksWidget(box, { compact }) {
       const all = form.allday.checked;
       if (form.end.value < form.start.value) return toast("A data final precisa ser depois da inicial.", "err");
       const { error } = await sb.from("unavailability").insert({ org_id: state.org.id, user_id: state.user.id, start_date: form.start.value, end_date: form.end.value,
-        all_day: all, start_time: all ? null : form.st.value, end_time: all ? null : form.et.value, note: form.note.value || null });
+        all_day: all, start_time: all ? null : form.st.value, end_time: all ? null : form.et.value, note: form.note.value || null, ...(teamId ? { team_id: teamId } : {}) });
       if (error) return toast(errMsg(error), "err");
       s.close(); toast("Data bloqueada"); draw();
     };

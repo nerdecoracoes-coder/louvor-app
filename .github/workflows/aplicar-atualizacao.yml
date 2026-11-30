@@ -1,0 +1,39 @@
+# Aplica no banco do SOMOS (projeto novo) arquivos de atualização aditivos de supabase/migrations ou supabase/setup. Nunca roda no Evolute.
+# Rode pela aba Actions -> "Aplicar atualização do banco" -> Run workflow (funciona pelo celular).
+name: Aplicar atualização do banco
+on:
+  workflow_dispatch:
+    inputs:
+      arquivos:
+        description: "Arquivos .sql (separados por espaço), dentro de supabase/migrations"
+        default: "supabase/migrations/20261217000001_lideranca_ordem.sql supabase/migrations/20261218000001_bloqueio_por_time.sql"
+jobs:
+  aplicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NEW_DB_URL: ${{ secrets.NEW_DB_URL }}
+      PGCONNECT_TIMEOUT: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar cliente do Postgres 17
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+      - name: Aplicar
+        env:
+          ARQUIVOS: ${{ inputs.arquivos }}
+        run: |
+          set -e
+          echo "Projeto: $(printf '%s' "$NEW_DB_URL" | sed -n 's#^postgres\(ql\)\?://postgres\.\([a-z0-9]*\):.*#\2#p')"
+          for f in $ARQUIVOS; do
+            case "$f" in supabase/migrations/2026*.sql) ;; *) echo "arquivo não permitido: $f"; exit 1;; esac
+            test -f "$f"
+            echo ">>> $f"; psql "$NEW_DB_URL" -v ON_ERROR_STOP=1 -q -f "$f"
+          done
+      - name: Conferir
+        run: |
+          psql "$NEW_DB_URL" -Atc "select 'church_rank: ' || exists (select 1 from information_schema.columns where table_name='org_members' and column_name='church_rank')"
+          psql "$NEW_DB_URL" -Atc "select 'unavailability.team_id: ' || exists (select 1 from information_schema.columns where table_name='unavailability' and column_name='team_id')"
+          psql "$NEW_DB_URL" -Atc "select 'gatilho de bloqueio: ' || exists (select 1 from pg_trigger where tgname='t_assignment_block')"
+          psql "$NEW_DB_URL" -Atc "select 'bloqueios existentes: ' || count(*) || ' (sem time: ' || count(*) filter (where team_id is null) || ')' from public.unavailability"

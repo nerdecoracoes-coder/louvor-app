@@ -8,6 +8,11 @@ import { scheduleExtras, cueEditor, mountCueList, cueRows, roteiroOn } from "./m
 import { downloadPackage, letrasTeamOf } from "./letras.js";
 import { loadStage, stageHTML } from "./palco.js";
 
+// aviso simples com um botão (não existe no core): usado no bloqueio total de pessoas indisponíveis
+function alertDialog(text, title = "Aviso") {
+  return new Promise((res) => { const sh = sheet(`<h3>${esc(title)}</h3><p>${esc(text)}</p><div class="row gap end mt"><button class="btn primary" data-close>Entendi</button></div>`, { onClose: () => res(true) }); void sh; });
+}
+
 export function register(route) {
   route("/escala/nova", (p, el) => editor(el, null, null));
   route("/escala/nova/:team", (p, el) => editor(el, null, p.team));
@@ -127,7 +132,7 @@ async function editor(el, scheduleId, teamId) {
   const isUnav = (uid, roleId) => { const c = candInfo(uid, roleId); return !!(c && !c.available); };   // marcou indisponibilidade neste dia
   const warnFor = (uid, roleId) => {
     const c = candInfo(uid, roleId); const w = [];
-    if (c && !c.available) w.push(`Participante indisponível${c.unavailable_note ? ": " + c.unavailable_note : ""}`);
+    if (c && !c.available) w.push(`Participante indisponível${c.unavailable_note && c.unavailable_note !== "Indisponível" ? ": " + c.unavailable_note : ""}`);
     if (c && c.monthly_limit != null && c.month_count >= c.monthly_limit) w.push(`Limite do mês (${c.month_count}/${c.monthly_limit})`);
     if (c && c.same_day_count > 0) w.push("Já escalado(a) neste horário");
     const also = rolesOf(uid).filter((rid) => rid !== roleId).map((rid) => teamRoles.find((r) => r.id === rid)?.name).filter(Boolean);
@@ -467,6 +472,8 @@ async function editor(el, scheduleId, teamId) {
 
   // regras: a mesma pessoa em duas funções do time, ou já escalada em outro time no mesmo evento, pedem confirmação de quem escala
   async function okToAdd(u, roleId) {
+    // bloqueio total: quem marcou indisponibilidade para este time nesta data não pode ser escalado (o líder conversa com a pessoa, que precisa retirar o bloqueio)
+    if (isUnav(u, roleId)) { await alertDialog(`${personName(ppl, u)} marcou indisponibilidade para esta data e não pode ser escalado(a). Converse com a pessoa: se ela retirar o bloqueio, poderá ser escalada.`, "Participante indisponível"); return false; }
     const role = teamRoles.find((r) => r.id === roleId);
     const other = rolesOf(u).filter((rid) => rid !== roleId).map((rid) => teamRoles.find((r) => r.id === rid)?.name).filter(Boolean);
     if (other.length && !(await confirmDialog(`${personName(ppl, u)} já está escalado(a) neste evento como ${other.join(" e ")} aqui no time. Escalar também como ${role?.name || "esta função"}?`, "Escalar nas duas funções"))) return false;
@@ -508,7 +515,7 @@ async function editor(el, scheduleId, teamId) {
       const cur = f.picks.get(r.id) || [];
       const need = (f.slots.get(r.id) ?? 1) - cur.length;
       for (let k = 0; k < need; k++) {
-        const pool = (candidates || []).filter((c) => c.role_id === r.id && !cur.includes(c.user_id) && !chosen.has(c.user_id) && !busyElsewhere.has(c.user_id));   // a sugestão não escala a mesma pessoa em duas funções
+        const pool = (candidates || []).filter((c) => c.role_id === r.id && !cur.includes(c.user_id) && !chosen.has(c.user_id) && c.available && !busyElsewhere.has(c.user_id));   // a sugestão não escala a mesma pessoa em duas funções
         if (!pool.length) break;
         const score = (c) => {
           let s = 0;
@@ -564,6 +571,23 @@ async function editor(el, scheduleId, teamId) {
     if (!scheduleId && f.repeat !== "none") {
       dates = repeatDates(f.date, f.repeat, f.until && f.until >= f.date ? f.until : repeatUntilDefault(f.date, f.repeat));
       if (dates.length > 1 && !(await confirmDialog(`Criar ${dates.length} escalas, de ${fDate(dates[0] + "T12:00:00")} a ${fDate(dates[dates.length - 1] + "T12:00:00")}?`, "Criar"))) return;
+    }
+    // bloqueio total: confere todas as datas (inclusive repetições e mudança de data/horário) antes de gravar qualquer coisa
+    {
+      const already = new Set(assigns.map((a) => a.user_id)), users = [...new Set([...f.picks.values()].flat())].filter((u) => !already.has(u));
+      const blocked = new Map();
+      if (users.length) for (const date of dates) {
+        const st = fromLocal(date, f.time); let en = f.end ? fromLocal(date, f.end) : null;
+        if (en && en <= st) en = new Date(new Date(en).getTime() + 864e5).toISOString();
+        const r = await sb.rpc("schedule_candidates", { p_team: f.team, p_starts: st, p_ends: en, p_exclude_schedule: scheduleId });
+        if (r.error) continue;   // sem resposta: o servidor ainda recusa quem estiver bloqueado
+        for (const c of r.data || []) if (!c.available && users.includes(c.user_id)) { if (!blocked.has(c.user_id)) blocked.set(c.user_id, []); if (!blocked.get(c.user_id).includes(date)) blocked.get(c.user_id).push(date); }
+      }
+      if (blocked.size) {
+        const txt = [...blocked].map(([u, ds]) => `${personName(ppl, u)} (${ds.slice(0, 3).map((d) => fDate(d + "T12:00:00")).join(", ")}${ds.length > 3 ? "…" : ""})`).join("; ");
+        f.tab = "participantes"; draw();
+        return void (await alertDialog(`Há pessoas indisponíveis nas datas desta escala: ${txt}. Troque-as ou espere que retirem o bloqueio.`, "Participante indisponível"));
+      }
     }
     if (cueMount) { cueList = cueMount.read(); cueMount = null; }
     if ((cueList || []).some((c) => !c.title?.trim())) { f.tab = "roteiro"; draw(); return toast("Dê um título a cada item do roteiro.", "err"); }

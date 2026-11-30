@@ -37,7 +37,7 @@ async function availabilityView(_, el, alive) {
   async function draw() {
     const { first, last } = monthBounds(ymd(month));
     let rows;
-    try { rows = await must(sb.from("unavailability").select("id,user_id,start_date,end_date,all_day,start_time,end_time,note").eq("org_id", state.org.id).lte("start_date", last).gte("end_date", first)); }
+    try { rows = await must(sb.from("unavailability").select("id,user_id,team_id,start_date,end_date,all_day,start_time,end_time,note").eq("org_id", state.org.id).or(`team_id.eq.${t.id},team_id.is.null`).lte("start_date", last).gte("end_date", first)); }
     catch (e) { el.querySelector("#dbody").innerHTML = `<p class="muted">${esc(errMsg(e))}</p>`; return; }
     if (!alive()) return;
     const days = expandDays(rows, first, last, members);

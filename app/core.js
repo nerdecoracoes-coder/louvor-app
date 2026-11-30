@@ -299,6 +299,7 @@ export function toast(msg, kind = "") {
 }
 export function errMsg(e) {
   if (String(e?.message).includes("only_admin_sets_leader")) return "Somente o administrador da igreja define os líderes.";
+  if (String(e?.message).includes("participant_unavailable")) return "Participante indisponível: tem um bloqueio nesta data.";
   if (String(e?.message).includes("not_church_member")) return "Este time recebe apenas membros cadastrados da igreja.";
   if (String(e?.message).includes("team_has_guests")) return "Remova os convidados antes de tornar este time um ministério.";
   const m = e?.message || String(e || "");

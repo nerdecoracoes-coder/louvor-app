@@ -262,8 +262,12 @@ with sync_playwright() as pw:
     bruno.goto(sched_url); bruno.reload()
     bruno.locator("[data-dtab=par]").click()
     expect(bruno.locator(".li", has_text="Carla Dias")).to_contain_text("Visto")
-    carla.goto(BASE + "/#/calendario/geral"); expect(carla.locator(".cal .marks i").first).to_be_visible(timeout=10000)
-    carla.goto(f"{BASE}/#/calendario/time:{louvor_id}"); expect(carla.locator(".cal .marks i").first).to_be_visible(timeout=10000)
+    def marks_ok(p):   # nos últimos dias do mês a escala de "amanhã" cai no mês seguinte
+        p.wait_for_timeout(800)
+        if not p.locator(".cal .marks i").count(): p.locator("[data-m='1']").first.click()
+        expect(p.locator(".cal .marks i").first).to_be_visible(timeout=10000)
+    carla.goto(BASE + "/#/calendario/geral"); marks_ok(carla)
+    carla.goto(f"{BASE}/#/calendario/time:{louvor_id}"); marks_ok(carla)
     shot(carla, "10-calendario"); ok("calendário geral e do time")
 
     # bloqueio de data
@@ -776,6 +780,7 @@ with sync_playwright() as pw:
     subprocess.run(["psql", "-q", "-c", "insert into music_roles (org_id, name, sort, team_type) select id, 'Operador de projeção', 500, 'multimidia' from organizations limit 1 on conflict do nothing"], env=dict(os.environ, PGHOST="127.0.0.1", PGPORT="54322", PGUSER="postgres"), check=True)
     ana.reload(); ana.wait_for_timeout(500)
     expect(ana.locator(".pagehead h1")).to_have_text("Panorama de escalas", timeout=10000)
+    if not ana.locator(".pgrid .pcell .pav").count(): ana.locator("[data-m='1']").first.click(); ana.wait_for_timeout(500)   # fim de mês: a escala de "amanhã" cai no mês seguinte
     expect(ana.locator(".pgrid")).to_be_visible(timeout=10000)
     expect(ana.locator(".pgrid .ph.role", has_text="Vocal feminino")).to_be_visible()
     assert ana.locator(".pgrid .ph.role", has_text="Operador de projeção").count() == 0   # função do Multimídia não aparece no panorama do Louvor
