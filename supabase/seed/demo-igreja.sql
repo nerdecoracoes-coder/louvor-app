@@ -34,7 +34,7 @@ begin
       where id = v_id;
   end loop;
 
-  insert into public.organizations (id, name, subtitle, accent_color, logo_url, created_by) values (v_org, v_name, 'Uma igreja de exemplo para apresentar o Somos', '#3753D1', 'app/assets/demo/capa-12.jpg', v_u[1]);
+  insert into public.organizations (id, name, subtitle, accent_color, logo_url, created_by, public_page) values (v_org, v_name, 'Uma igreja de exemplo para apresentar o Somos', '#3753D1', 'app/assets/demo/capa-12.jpg', v_u[1], true);
   insert into public.org_members (org_id, user_id, role, display_name)
     select v_org, v_u[n], case when n in (1, 2) then 'admin' else 'member' end, v_nome[n] from generate_subscripts(v_u, 1) n;
   update public.org_members set church_title = 'Pastor presidente', church_rank = 1 where org_id = v_org and user_id = v_u[1];

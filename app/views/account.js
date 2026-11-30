@@ -326,6 +326,7 @@ async function orgSettings(_, el) {
     <div class="sec">${icon("music")}<h2>Funções por tipo de time</h2><button class="more" id="addrole">${icon("plus")} Nova</button></div>
     <div class="list" id="roles">${roles.sort((a, b) => String(a.team_type).localeCompare(String(b.team_type)) || a.sort - b.sort).map((r) => `<div class="li">${icon(roleIcon(r.name), "accent")}<span class="grow"><span class="t">${esc(r.name)}</span><span class="s">${r.team_type ? esc(TEAM_TYPES.find((x) => x[0] === r.team_type)?.[1] || r.team_type) : "Todos os tipos"}</span></span><button class="iconbtn" data-er="${r.id}">${icon("edit")}</button><button class="iconbtn" data-dr="${r.id}">${icon("trash")}</button></div>`).join("")}</div>
 
+    <div id="pub"></div>
     <div id="demo"></div>
     <div class="card mt"><h3 class="danger-t" style="font-size:16px">Excluir igreja</h3><p class="small muted">Apaga todos os times, escalas, chats e o repertório desta igreja. As contas das pessoas continuam existindo. Os arquivos do Google Drive não são tocados.</p>
       <button class="btn danger sm" id="delorg">${icon("trash")} Excluir igreja</button></div>`;
@@ -377,6 +378,7 @@ async function orgSettings(_, el) {
     if (!(await confirmDialog("Excluir esta função? Ela sai de todos os integrantes.", "Excluir", true))) return;
     const r = await sb.from("music_roles").delete().eq("id", b.dataset.dr); if (r.error) return toast(errMsg(r.error), "err"); orgSettings(_, el);
   });
+  import("./publica.js").then((m) => m.adminCard(el.querySelector("#pub"))).catch((e) => console.warn(e));
   demoSection(el.querySelector("#demo")).catch((e) => console.warn(e));
   el.querySelector("#delorg").onclick = async () => {
     const typed = prompt(`Para confirmar, digite o nome da igreja: ${o.name}`);

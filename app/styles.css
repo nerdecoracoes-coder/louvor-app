@@ -1637,3 +1637,13 @@ label.li input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--a
   padding: 6px 8px 6px 12px; border-radius: 999px; background: var(--surface); color: var(--text); border: 1px solid var(--accent); box-shadow: 0 6px 20px rgba(0,0,0,.35); font-size: 12.5px; }
 #vcbar span { min-width: 0; display: inline-flex; align-items: center; gap: 6px; }
 #vcbar button { border: 0; border-radius: 999px; padding: 6px 10px; background: rgba(var(--w), .1); color: var(--accent); font-weight: 600; font-size: 12.5px; }
+
+/* página pública da igreja (visitantes, sem login) */
+.pubchurch { max-width: 640px; margin: 0 auto; padding: 22px 16px 60px; min-height: 100vh; }
+.pubchurch .pc-top { font: 700 20px var(--serif); margin-bottom: 18px; }
+.pubchurch .hero .tbadge { flex: none; }
+.pubchurch .pc-live { display: flex; align-items: center; gap: 12px; margin-top: 16px; color: var(--text); }
+.pubchurch .pc-live > .ic:first-child { color: var(--accent); }
+.pubchurch .lead-rest { display: flex; flex-wrap: wrap; gap: 16px; }
+.pubchurch .leader { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 96px; text-align: center; }
+.pubchurch .leader b { font-size: 13px; max-width: 100%; }

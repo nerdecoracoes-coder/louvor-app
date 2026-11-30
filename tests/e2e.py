@@ -688,6 +688,16 @@ with sync_playwright() as pw:
     expect(pd.locator("#vcbar")).to_contain_text("sem ministério", timeout=10000)
     cd.close()
     ok("entrada da demonstração (admin/admin123) abre a igreja fictícia e permite Ver como")
+    # visitante: link/QR da igreja abre direto a página pública, sem login
+    demo_id = subprocess.run(["psql", "-At", "-c", "select id from organizations where name like '%(Demonstração)'"], env=dict(os.environ, PGHOST="127.0.0.1", PGPORT="54322", PGUSER="postgres", PGPASSWORD="postgres"), capture_output=True, text=True, check=True).stdout.strip()
+    cv, vis = ctx(br)
+    vis.goto(BASE + "/#/i/" + demo_id)
+    expect(vis.locator(".pubchurch h1")).to_contain_text("Vida Nova", timeout=20000)
+    expect(vis.locator(".pubchurch")).to_contain_text("Agenda"); expect(vis.locator("input[name=password]")).to_have_count(0)
+    shot(vis, "19-pagina-publica")
+    vis.goto(BASE + "/#/i/00000000-0000-0000-0000-000000000000"); expect(vis.locator("body")).to_contain_text("Página não encontrada", timeout=10000)
+    cv.close()
+    ok("visitante sem login abre a página pública da igreja pelo link; link inválido mostra aviso")
 
     # ------------------------------------------------------------------ várias organizações
     carla.goto(BASE + "/#/nova-org")
