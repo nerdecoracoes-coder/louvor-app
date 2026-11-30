@@ -1,7 +1,7 @@
 // Disponibilidade do time: visão do LÍDER. O líder não marca indisponibilidade própria aqui; ele vê quem do time não poderá servir.
 // Dois modos: lista do mês (pessoa e quantas indisponibilidades; toque para ver as datas) e calendário (dias marcados em vermelho com o
 // número de pessoas; toque no dia para ver quem). O servo comum continua na tela "Bloqueio de datas" (#/bloqueios).
-import { sb, state, must, esc, attr, icon, avatar, people, personName, canManageTeam, errMsg, empty, spinner, ymd, fMonthYear, go } from "../core.js";
+import { sb, state, must, esc, attr, icon, avatar, people, personName, viewAsLeader, errMsg, empty, spinner, ymd, fMonthYear, go } from "../core.js";
 import { monthBounds, expandDays, byPerson, byDay, plural, periodo } from "../lib/disponibilidade.js";
 
 const MODE_KEY = "somos.disp.modo";
@@ -15,7 +15,7 @@ export function register(route) {
 
 async function availabilityView(_, el, alive) {
   const t = state.space;
-  if (t && !canManageTeam(t.id)) return go("/bloqueios");   // servo comum: marca as próprias datas
+  if (t && !viewAsLeader(t.id)) return go("/bloqueios");   // servo comum: marca as próprias datas
   if (!t) { el.innerHTML = `<div class="pagehead"><a class="back" href="#/">${icon("chevronLeft")}</a><h1>Disponibilidade</h1></div>${empty("Abra um time para ver a disponibilidade das pessoas dele.")}`; return; }
 
   let month = new Date(ymd(new Date()) + "T12:00:00"); month.setDate(1);

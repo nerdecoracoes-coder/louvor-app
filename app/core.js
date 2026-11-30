@@ -100,6 +100,9 @@ export const environments = () => [
   ...(canChamados() ? [{ key: "chamados", label: "SOMOS Chamados" }] : []),
 ];
 export const canManageTeam = (teamId) => isAdmin() || state.leaderOf.has(teamId);
+// Perspectiva em um time: líder de verdade (ou administrador que não faz parte do time) vê a disponibilidade do time;
+// quem é integrante sem liderar aquele time (mesmo sendo administrador da igreja ou líder de outro time) marca as próprias indisponibilidades.
+export const viewAsLeader = (teamId) => state.leaderOf.has(teamId) || (isAdmin() && !state.myTeams.some((t) => t.id === teamId));
 export const isStaff = () => isAdmin() || state.leaderOf.size > 0;
 // Coordenador de agenda: escolhido pelo administrador; monta a agenda da igreja e os avisos gerais
 export const canEditAgenda = () => isAdmin() || !!state.agendaCoord;

@@ -1,5 +1,5 @@
 // Inicialização, estrutura (cabeçalho + navegação) e roteamento.
-import { sb, configured, state, menuShow, refreshMenu, route, matchRoute, go, isEditPath, canGoBack, trackNav, leaveEdit, icon, esc, attr, avatar, teamBadge, loadSession, selectOrg, setSpace, findTeam, sheet, on, toast, hasRepertoire, isRepertoireStaff, isAdmin, teamOnly, blockedInTeamOnly, isStaff, canManageTeam, applyOrgTheme, errMsg, teamHasRepertoire, teamTypeLabel, teamHas, isGuest, canChamados, hasServos, getTheme, setTheme, applyTheme, myName, headerActions, confirmDialog } from "./core.js";
+import { viewAsLeader, sb, configured, state, menuShow, refreshMenu, route, matchRoute, go, isEditPath, canGoBack, trackNav, leaveEdit, icon, esc, attr, avatar, teamBadge, loadSession, selectOrg, setSpace, findTeam, sheet, on, toast, hasRepertoire, isRepertoireStaff, isAdmin, teamOnly, blockedInTeamOnly, isStaff, canManageTeam, applyOrgTheme, errMsg, teamHasRepertoire, teamTypeLabel, teamHas, isGuest, canChamados, hasServos, getTheme, setTheme, applyTheme, myName, headerActions, confirmDialog } from "./core.js";
 import * as home from "./views/home.js";
 import * as servico from "./views/servico.js";
 import * as multimidia from "./views/multimidia.js";
@@ -175,8 +175,8 @@ function openMenu() {
     ];
     const servico = [
       ...cond(menuShow("scales") && !t, ["calendar", "Minhas escalas", "#/calendario/meu"]),   // no time, "Minhas escalas" já está nos atalhos do início
-      ...cond(t && canManageTeam(t.id), ["userOff", "Disponibilidade", "#/disponibilidade"]),   // líder: vê quem do time está indisponível
-      ...cond(menuShow("scales") && t && !canManageTeam(t.id), ["userOff", "Indisponibilidades", "#/bloqueios"]),   // servo: marca as próprias datas; só dentro de um time
+      ...cond(t && viewAsLeader(t.id), ["userOff", "Disponibilidade", "#/disponibilidade"]),   // líder: vê quem do time está indisponível
+      ...cond(t && !viewAsLeader(t.id), ["userOff", "Indisponibilidades", "#/bloqueios"]),   // servo: marca as próprias datas; só dentro de um time
       ...cond(t && canManageTeam(t.id), ["bars", "Panorama de escalas", "#/panorama"]),
       ...cond(estudio_, ["layers", "Estúdio de mídia", `#/times/${t?.id}/estudio`], ["lyrics", "Letras", `#/times/${t?.id}/letras`]),
       ...cond(t && rep, ["music", "Músicas tocadas", "#/musicas/tocadas"], ["clock", "Metrônomo", "#/metronomo"]),
