@@ -1,0 +1,29 @@
+# Só leitura: descobre o que a API do Supabase entrega (consumo, organizações, configurações de login). Não mostra segredos.
+name: Sondar API do Supabase
+on:
+  workflow_dispatch:
+jobs:
+  sondar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      OLD1: ${{ secrets.OLD_DB_URL }}
+      NEW1: ${{ secrets.NEW_DB_URL }}
+      NEW2: ${{ secrets.EVO_NEW_DB_URL }}
+      OLD2: ${{ secrets.EVO_OLD_DB_URL }}
+    steps:
+      - run: |
+          ref() { printf '%s' "$1" | sed -n 's#^postgres\(ql\)\?://postgres\.\([a-z0-9]*\):.*#\2#p'; }
+          S=$(ref "$NEW1"); E=$(ref "$NEW2"); OS=$(ref "$OLD1"); OE=$(ref "$OLD2")
+          api() { code=$(curl -sS -o r.json -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "https://api.supabase.com$1"); echo "[$code] $1 -> $(head -c 350 r.json | tr '\n' ' ')"; }
+          echo "refs: somos=$S evolute=$E antigo-somos=$OS antigo-evolute=$OE"
+          api "/v1/organizations"
+          api "/v1/projects"
+          api "/v1/projects/$S/analytics/endpoints/usage.api-counts?interval=1day"
+          api "/v1/projects/$S/analytics/endpoints/usage.api-requests-count?interval=1day"
+          api "/v1/projects/$S/health?services=auth,db,rest,storage,realtime"
+          api "/v1/projects/$OS/config/auth"
+          api "/v1/projects/$OE/config/auth"
+          api "/v1/projects/$OE/functions"
+          api "/v1/projects/$OS/functions"
