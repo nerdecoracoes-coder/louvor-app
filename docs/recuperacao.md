@@ -25,3 +25,9 @@ pg_restore --no-owner -d "ENDERECO_DO_BANCO_NOVO" public.dump   # dados e estrut
 # arquivos: pasta storage/<bucket>/... (enviar de volta ao Storage do projeto novo)
 ```
 A senha (`BACKUP_PASSPHRASE`) deve ter uma cópia guardada fora do GitHub.
+
+## Pendências combinadas (atualizado em 30/11/2026)
+- **2/dez:** proteger a conta nova do Supabase (verificação em duas etapas e segundo dono nas organizações Somos e Evolute).
+- **4/dez:** renovar o token da conta nova (segredo `SUPABASE_ACCESS_TOKEN`, expira em 06/12/2026).
+- **8/dez:** copiar a mídia do Somos e o Storage do Evolute, revogar o token da conta antiga (`EVO_OLD_TOKEN`) e pausar os projetos antigos.
+- Lembretes agendados para cada uma dessas datas.
