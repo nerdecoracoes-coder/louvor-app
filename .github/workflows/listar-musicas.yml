@@ -1,0 +1,27 @@
+# Somente leitura: lista as músicas do Somos com o que cada uma tem (letra, cifra, faixas, versão leve), para escolher as da demonstração.
+name: Listar músicas (leitura)
+on:
+  workflow_dispatch:
+jobs:
+  listar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NEW_DB_URL: ${{ secrets.NEW_DB_URL }}
+    steps:
+      - name: Instalar cliente do Postgres 17
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+      - name: Músicas
+        run: |
+          psql "$NEW_DB_URL" -At -F ' | ' -c "
+          select o.name as igreja, s.title, coalesce(s.artist,'-') as artista, coalesce(s.song_key,'-') as tom, coalesce(s.bpm::text,'-') as bpm, s.status,
+            (jsonb_array_length(coalesce(s.lyrics,'[]'::jsonb)) > 0) as letra, (s.chords_url is not null) as cifra, (s.youtube_url is not null) as youtube, (s.cover_url is not null) as capa,
+            (select count(*) from project_tracks t where t.project_id = s.current_project_id) as faixas,
+            (select count(*) from project_media m where m.project_id = s.current_project_id) as arquivos,
+            (select count(*) from light_audio l join project_media m on m.drive_file_id = l.drive_file_id where m.project_id = s.current_project_id and l.error is null) as leves,
+            (select count(*) from song_versions v where v.song_id = s.id) as versoes
+          from songs s join organizations o on o.id = s.org_id
+          where o.name not like '%(Demonstração)'
+          order by o.name, s.title" | head -150
