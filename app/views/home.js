@@ -152,7 +152,7 @@ async function homeView(_, el, alive) {
       <p class="roles">${[roles.length > 3 ? `${roles.slice(0, 3).join(", ")} +${roles.length - 3}` : roles.join(", "), teamsLine].filter(Boolean).map(esc).join(" — ") || esc(state.org.name)}</p></div>
     <button class="hero-av" id="heroav" aria-label="${noPhoto ? "Adicionar foto" : "Meu perfil"}">${avatar({ ...state.profile, display_name: myName() }, 56)}${noPhoto ? `<span class="cam">${icon("camera")}</span>` : ""}</button>
   </section>
-  ${quickRow([["megaphone","Avisos","#/avisos"],["calendar","Minhas escalas","#/calendario/meu"],["userOff","Bloqueios","#/bloqueios"],["gift","Aniversários","#/aniversariantes"],["play","Tutoriais","#/ajuda"]])}
+  ${quickRow([["megaphone","Avisos","#/avisos"],["calendar","Minhas escalas","#/calendario/meu"],["gift","Aniversários","#/aniversariantes"],["play","Tutoriais","#/ajuda"]])}
   ${noPhoto ? `<button class="photo-hint" id="addphoto">${icon("camera")}<span><b>Adicione sua foto</b><small>Ajuda a equipe a reconhecer você nas escalas e no chat.</small></span></button>` : ""}
 
   <div id="pend"></div>

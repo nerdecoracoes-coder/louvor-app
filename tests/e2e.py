@@ -617,7 +617,7 @@ with sync_playwright() as pw:
     ana.evaluate("t => document.dispatchEvent(new CustomEvent('somos:switch-team', { detail: { team: t, path: '/' } }))", tid); expect(ana.locator(".quick")).to_contain_text("Visitantes", timeout=10000)
     assert ana.locator(".bottomnav a").count() == 5 and ana.locator('.bottomnav [data-nav="visitantes"]').count() == 0
     ana.locator(".menubtn").click(); expect(ana.locator(".drawer .dprofile")).to_be_visible()
-    assert ana.locator('.drawer a[href="#/"], .drawer a[href="#/bloqueios"]').count() == 0; ana.keyboard.press("Escape")
+    assert ana.locator('.drawer a[href="#/"]').count() == 0; ana.keyboard.press("Escape")
     ok("Infantil: cadastro, entrada com código e saída; Diáconos: registro de visitantes")
     ok("Multimídia: recursos do tipo, checklist sugerido, roteiro com as músicas e letras do louvor, pedido de mídia até a entrega")
 
@@ -743,9 +743,11 @@ with sync_playwright() as pw:
     carla.locator(".menubtn").click(); 
     expect(carla.locator(".drawer .dprofile")).to_contain_text("Carla Dias")
     # sem repetição: o que está nos atalhos do Início ou na barra não reaparece no menu lateral
-    expect(carla.locator(".quick")).to_contain_text("Bloqueios")
-    assert carla.locator(".drawer").get_by_text("Indisponibilidades", exact=True).count() == 0
-    assert carla.locator('.drawer a[href="#/bloqueios"], .drawer a[href="#/aniversariantes"], .drawer a[href="#/ajuda"], .drawer a[href="#/"]').count() == 0
+    # Indisponibilidades mora só no menu lateral (não é atalho do Início)
+    assert carla.locator(".quick").get_by_text("Bloqueios", exact=True).count() == 0
+    expect(carla.locator('.drawer a[href="#/bloqueios"]')).to_have_count(1)
+    expect(carla.locator(".drawer").get_by_text("Indisponibilidades", exact=True)).to_have_count(1)
+    assert carla.locator('.drawer a[href="#/aniversariantes"], .drawer a[href="#/ajuda"], .drawer a[href="#/"]').count() == 0
     assert carla.locator(".bottomnav a").count() == 5
     assert carla.locator(".drawer").get_by_text("Panorama de escalas", exact=True).count() == 0   # panorama é só do líder
     for t in ["Visão geral da igreja", "Configurações"]:   # foram para a barra de navegação

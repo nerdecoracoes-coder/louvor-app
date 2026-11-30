@@ -14,7 +14,6 @@ export const teamShortcuts = (t) => [
   ["calendar", "Escalas", `#/times/${t.id}/escalas`],
   ...teamFeatureShortcuts(t),
   teamHasRepertoire(t) && ["music", "Músicas", "#/musicas"],
-  ["userOff", "Bloqueios", "#/bloqueios"],
   teamHas(t, "estudio") && ["layers", "Estúdio", `#/times/${t.id}/estudio`],
   !teamOnly() && ["gift", "Aniversários", "#/aniversariantes"],
   ["play", "Tutoriais", "#/ajuda"],
@@ -37,7 +36,6 @@ export const churchNav = (settingsHref) => {
 export const churchShortcuts = () => [
   ["megaphone", "Avisos", "#/avisos"],
   menuShow("scales") && ["calendar", "Minhas escalas", "#/calendario/meu"],
-  menuShow("scales") && ["userOff", "Bloqueios", "#/bloqueios"],
   ["gift", "Aniversários", "#/aniversariantes"],
   hasRepertoire() && !state.myTeams.length && ["music", "Músicas", "#/musicas"],   // antes era um botão da barra de baixo
   hasTutorials() && ["play", "Tutoriais", "#/ajuda"],
