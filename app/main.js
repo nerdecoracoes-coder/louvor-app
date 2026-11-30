@@ -40,6 +40,7 @@ import * as integracoes from "./views/integracoes.js";
 import * as carteira from "./views/carteira.js";
 import * as chamados from "./views/chamados.js";
 import * as disponibilidade from "./views/disponibilidade.js";
+import * as demonstracao from "./views/demonstracao.js";
 import { openVerComo, mountVerComoBar } from "./views/vercomo.js";
 import * as extras from "./views/extras.js";
 import { teamShortcuts, churchShortcuts, churchNav, alsoOnScreen } from "./lib/shortcuts.js";
@@ -54,6 +55,7 @@ const WAVES = `<div class="backdrop" aria-hidden="true">
 
 // ---------------------------------------------------------------- rotas
 home.register(route); servico.register(route); multimidia.register(route); ministerios.register(route); letras.register(route); ferramentas.register(route); eventos.register(route); estudio.register(route); ajuda.register(route); igreja.register(route); schedules.register(route); teams.register(route); songs.register(route); chat.register(route); account.register(route); chamados.register(route); pessoas.register(route); acolher.register(route); acolhimento.register(route); meuCadastro.register(route); novosConvertidos.register(route); jornadas.register(route); contatos.register(route); relatoriosPessoas.register(route); segmentacao.register(route); carteira.register(route); celulas.register(route); programacoes.register(route); escalas.register(route); destaques.register(route); inscricoes.register(route); financeiro.register(route); comunicacao.register(route); cuidado.register(route); digital.register(route); instituicao.register(route); integracoes.register(route); extras.register(route); disponibilidade.register(route);
+demonstracao.register(route);
 route("/convidar-membro", async (p, el) => { const { orgInviteSheet } = await import("./views/account.js"); history.replaceState(null, "", "#/org"); location.hash = "/org"; setTimeout(orgInviteSheet, 300); });
 route("/player/:id", async ({ id }) => { const q = new URLSearchParams(location.hash.split("?")[1] || ""); await openPlayer(id, q.get("tom"), { lista: q.get("lista"), auto: q.get("auto") === "1" }); }, { overlay: true });
 

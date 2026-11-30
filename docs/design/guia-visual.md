@@ -39,3 +39,7 @@ Referência: `referencia-visual.jpg` (3 celulares: Testemunhos, Início, Edifica
 ## Ver como (só desenvolvedor)
 - Menu lateral → "Ver como…": membro sem ministério (SOMOS Um), administrador, líder de um time ou servo de um time. Uma faixa flutuante "Vendo como: …" (Trocar / Sair) fica acima da barra de baixo enquanto a simulação está ligada.
 - Só muda o que a interface mostra (`state.verComo` em `app/core.js`); os dados continuam lidos com o acesso de desenvolvedor.
+
+## Demonstração (igreja fictícia)
+- Entrada: usuário `admin` + senha (padrão `admin123`) na tela de login. Só essa conta aceita usuário sem e-mail. Ela e o desenvolvedor têm o "Ver como…".
+- Interruptor (só desenvolvedor): Meu perfil → Demonstração (ligar, desligar, trocar senha). Roteiro e dados: `supabase/seed/demo-igreja.sql`, refeito pelo workflow "Montar igreja de demonstração".

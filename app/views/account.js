@@ -1,5 +1,5 @@
 // Conta, convites, primeira organização, perfil, notificações, configurações da igreja e o Google Drive do repertório.
-import { brandLogo, getTheme, setTheme, sb, state, must, esc, attr, icon, avatar, teamBadge, isAdmin, sheet, toast, errMsg, busy, on, go, empty, spinner, fDate, fRel,
+import { realDeveloper, brandLogo, getTheme, setTheme, sb, state, must, esc, attr, icon, avatar, teamBadge, isAdmin, sheet, toast, errMsg, busy, on, go, empty, spinner, fDate, fRel,
   uploadPublic, menuShow, pickFile, confirmDialog, selectOrg, people, invalidatePeople, applyOrgTheme, roleIcon, roleIconPicker, bindRoleIconPicker, loadRoleIcons, TEAM_TYPES, isRepertoireStaff, CHURCH_SIGNUP, isDeveloper } from "../core.js";
 import { colorPicker, readColor, bindColor } from "./teams.js";
 
@@ -226,6 +226,7 @@ async function profileView(_, el) {
     <div class="row gap-l mb"><button class="hero-av" id="av" aria-label="Trocar foto">${avatar({ ...p, avatar_url: photo }, 96)}<span class="cam">${icon("camera")}</span></button><div class="col gap-s"><button class="btn ghost sm" id="ph">${icon("camera")} ${photo ? "Trocar foto" : "Adicionar foto"}</button>
       <span class="small muted">${esc(state.user.email || "")}</span></div></div>
     ${state.org ? `${menuShow("rosters") ? `<div class="list mb"><a class="li" href="#/minhas-escalas">${icon("calendar")}<span class="grow"><span class="t">Minhas escalas</span><span class="s">Confirme presença ou peça substituição</span></span>${icon("chevronRight", "chev")}</a></div>` : ""}
+    ${realDeveloper() ? `<div class="list mb"><a class="li" href="#/demonstracao">${icon("eye")}<span class="grow"><span class="t">Demonstração</span><span class="s">Ligar, desligar e trocar a senha do acesso de demonstração</span></span>${icon("chevronRight", "chev")}</a></div>` : ""}
     <div class="list mb"><a class="li" href="#/carteira">${icon("badge")}<span class="grow"><span class="t">Carteira Digital</span><span class="s">Sua identificação de membro da igreja</span></span>${icon("chevronRight", "chev")}</a></div>` : ""}
     <form class="card" id="pf">
       <label class="field"><span>Nome completo</span><input name="full_name" required maxlength="100" value="${attr(p.full_name || "")}"></label>

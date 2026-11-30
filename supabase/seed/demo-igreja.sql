@@ -16,8 +16,9 @@ declare
   v_svg text;
   v_hash jsonb := jsonb_build_object('admin', '$2b$10$Meo/LVfg2K6Zo4FClKPJKOyZ6CaGUru.58Lwa8/n0BcETy3b5YAmO',
     'x', '');
-  v_who text;
+  v_who text; v_cfg record;
 begin
+  select * into v_cfg from public.demo_config where id = 1;   -- lembra se estava desligada e a senha trocada
   delete from public.organizations where name = v_name;
   delete from auth.users where email like '%@demo.somos.invalid';
 
@@ -25,10 +26,10 @@ begin
   for v_i in 1..array_length(v_nome, 1) loop
     v_id := gen_random_uuid(); v_u := v_u || v_id;
     v_who := case v_i when 1 then 'admin' end;
-    insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+    insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at, banned_until,
       confirmation_token, recovery_token, email_change, email_change_token_new, email_change_token_current, phone_change, phone_change_token, reauthentication_token)
-    values ('00000000-0000-0000-0000-000000000000', v_id, 'authenticated', 'authenticated', format('%s@demo.somos.invalid', coalesce(v_who, 'pessoa' || v_i)), coalesce(v_hash->>v_who, ''), now(),
-            '{"provider":"email","providers":["email"]}', jsonb_build_object('full_name', v_nome[v_i]), now(), now(), '', '', '', '', '', '', '', '');
+    values ('00000000-0000-0000-0000-000000000000', v_id, 'authenticated', 'authenticated', format('%s@demo.somos.invalid', coalesce(v_who, 'pessoa' || v_i)), coalesce(case when v_who = 'admin' then v_cfg.senha_hash end, v_hash->>v_who, ''), now(),
+            '{"provider":"email","providers":["email"]}', jsonb_build_object('full_name', v_nome[v_i]), now(), now(), case when v_who = 'admin' and v_cfg.ativo is false then 'infinity'::timestamptz end, '', '', '', '', '', '', '', '');
     v_svg := format('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" fill="%s"/><text x="60" y="76" font-family="Arial,sans-serif" font-size="46" font-weight="700" fill="#fff" text-anchor="middle">%s</text></svg>',
                     v_cor[1 + (v_i % array_length(v_cor, 1))], upper(left(v_nome[v_i], 1) || left(split_part(v_nome[v_i], ' ', 2), 1)));
     update public.profiles set avatar_url = 'data:image/svg+xml;base64,' || replace(encode(convert_to(v_svg, 'utf8'), 'base64'), E'\n', ''),
