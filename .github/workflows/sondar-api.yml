@@ -17,7 +17,7 @@ jobs:
           S=$(ref "$NEW1"); E=$(ref "$NEW2")
           END=$(date -u +%Y-%m-%dT%H:%M:%SZ); START=$(date -u -d '23 hours ago' +%Y-%m-%dT%H:%M:%SZ)
           q() { # $1 ref, $2 sql
-            code=$(curl -sS -G -o r.json -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "https://api.supabase.com/v1/projects/$1/analytics/endpoints/logs.all" --data-urlencode "sql=$2" --data-urlencode "iso_timestamp_start=$START" --data-urlencode "iso_timestamp_end=$END")
+            code=$(curl -sS -G -o r.json -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "https://api.supabase.com/v1/projects/$1/analytics/endpoints/logs" --data-urlencode "sql=$2" --data-urlencode "iso_timestamp_start=$START" --data-urlencode "iso_timestamp_end=$END")
             echo "[$code]"; python3 .github/scripts/mostrar_logs.py r.json
           }
           echo "=== SOMOS: caminhos mais chamados (24h)"
