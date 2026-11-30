@@ -673,6 +673,8 @@ with sync_playwright() as pw:
     t = menu_texto(); assert "Indisponibilidades" in t and "Disponibilidade\n" not in t + "\n", t
     ver_como("Líder · Louvor Esperança")
     t = menu_texto(); assert "Disponibilidade" in t and "Indisponibilidades" not in t, t
+    ver_como("Pastor (SOMOS Chamados)")
+    expect(dani.locator("#vcbar")).to_contain_text("Pastor", timeout=10000)
     ver_como("Membro sem ministério")
     expect(dani.locator("#vcbar")).to_contain_text("sem ministério"); assert "Indisponibilidades" not in menu_texto()
     dani.locator("#vcbar [data-vc-do=sair]").click(); dani.wait_for_timeout(1500); expect(dani.locator("#vcbar")).to_have_count(0)

@@ -445,7 +445,7 @@ export function setVerComo(v) { try { v ? localStorage.setItem(VC_KEY, JSON.stri
 export function verComoLabel(v = state.verComo) {
   if (!v) return "";
   const t = (state.orgTeams || []).find((x) => x.id === v.team)?.name || "";
-  return v.tipo === "lider" ? `Líder · ${t}` : v.tipo === "servo" ? `Servo · ${t}` : v.tipo === "admin" ? "Administrador da igreja" : "Membro sem ministério (SOMOS Um)";
+  return v.tipo === "lider" ? `Líder · ${t}` : v.tipo === "servo" ? `Servo · ${t}` : v.tipo === "admin" ? "Administrador da igreja" : v.tipo === "pastor" ? "Pastor (SOMOS Chamados)" : "Membro sem ministério (SOMOS Um)";
 }
 function applyVerComo() {
   state.verComo = null;
@@ -457,7 +457,9 @@ function applyVerComo() {
   const mine = team ? [{ ...team, is_leader: v.tipo === "lider" }] : [];
   state.role = v.tipo === "admin" ? "admin" : "member";
   state.myTeams = mine; state.leaderOf = new Set(mine.filter((x) => x.is_leader).map((x) => x.id)); state.agendaCoord = false;
-  state.access = { developer: false, admin: v.tipo === "admin", member: true, general_leader: null, secretary: null, people: [], networks: [],
+  const pastor = v.tipo === "pastor";   // liderança geral: sem administrar a igreja, com cuidado e pessoas
+  state.access = { developer: false, admin: v.tipo === "admin", member: true, general_leader: pastor ? { actions: ["view", "create", "edit", "approve", "manage"] } : null, secretary: null,
+    people: pastor ? ["people_view", "people_edit", "people_approve", "people_welcome"] : [], networks: [],
     leader_of: [...state.leaderOf], member_of: mine.map((x) => x.id) };
   state.menu = menuForVerComo(state.menu);
 }
