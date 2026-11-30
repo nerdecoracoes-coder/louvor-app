@@ -174,7 +174,7 @@ function openMenu() {
     ];
     const servico = [
       ...cond(menuShow("scales") && !t, ["calendar", "Minhas escalas", "#/calendario/meu"]),   // no time, "Minhas escalas" já está nos atalhos do início
-      ...cond(menuShow("scales"), ["userOff", "Indisponibilidades", "#/bloqueios"]),
+      ...cond(menuShow("scales") && t, ["userOff", "Indisponibilidades", "#/bloqueios"]),   // só dentro de um time: na visão geral da igreja ninguém é escalado
       ...cond(t && canManageTeam(t.id), ["bars", "Panorama de escalas", "#/panorama"]),
       ...cond(estudio_, ["layers", "Estúdio de mídia", `#/times/${t?.id}/estudio`], ["lyrics", "Letras", `#/times/${t?.id}/letras`]),
       ...cond(t && rep, ["music", "Músicas tocadas", "#/musicas/tocadas"], ["clock", "Metrônomo", "#/metronomo"]),
