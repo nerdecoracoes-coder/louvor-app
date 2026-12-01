@@ -1,0 +1,26 @@
+# Só leitura: por que a sincronização com o Google Drive não está acontecendo (banco NOVO do Somos). Não mostra chaves.
+name: Diagnosticar sincronização do Drive
+on:
+  workflow_dispatch:
+jobs:
+  drive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      NEW_DB_URL: ${{ secrets.NEW_DB_URL }}
+    steps:
+      - name: Instalar cliente do Postgres 17
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+      - name: Consultas
+        run: |
+          Q() { echo "=== $1"; psql "$NEW_DB_URL" -At -F ' | ' -c "$2" || true; }
+          Q "integrações do Drive (por igreja)" "select o.name, d.status, d.folder_name, d.last_sync_at, d.last_success_at, left(coalesce(d.last_error,''),160), d.watch_expires_at, (d.page_token is not null) from drive_integrations d join organizations o on o.id=d.org_id"
+          Q "agendamentos que citam o Drive (sem o segredo)" "select jobname, schedule, active, regexp_replace(regexp_replace(command, 'Bearer [A-Za-z0-9._-]+', 'Bearer ***', 'g'), '(secret|token|key)[^,)]*', '\1=***', 'gi') from cron.job where command ilike '%drive%' or jobname ilike '%drive%'"
+          Q "execuções recentes do agendamento do Drive" "select to_char(r.start_time,'MM-DD HH24:MI'), r.status, left(coalesce(r.return_message,''),100) from cron.job_run_details r join cron.job j using(jobid) where j.jobname ilike '%drive%' order by r.start_time desc limit 8"
+          Q "respostas HTTP recentes (pg_net)" "select to_char(created,'MM-DD HH24:MI'), status_code, left(coalesce(error_msg,''),100), left(content,120) from net._http_response order by created desc limit 8"
+          Q "execuções do sync" "select to_char(started_at,'MM-DD HH24:MI'), trigger, status, left(coalesce(error,''),120), coalesce(stats::text,'') from sync_runs order by started_at desc limit 10"
+          Q "eventos de erro recentes do sync" "select to_char(created_at,'MM-DD HH24:MI'), level, left(message,140) from sync_events where level in ('warn','error') order by created_at desc limit 10"
+          Q "itens do Drive: total e mais recente visto" "select count(*), max(seen_at), max(modified_time) from drive_items"
+          Q "músicas: total, importadas pelo Drive e última sincronizada" "select count(*), count(*) filter (where source='drive_folder'), max(last_synced_at) from songs"
