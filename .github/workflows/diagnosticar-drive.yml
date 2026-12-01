@@ -17,10 +17,15 @@ jobs:
         run: |
           Q() { echo "=== $1"; psql "$NEW_DB_URL" -At -F ' | ' -c "$2" || true; }
           Q "integrações do Drive (por igreja)" "select o.name, d.status, d.folder_name, d.last_sync_at, d.last_success_at, left(coalesce(d.last_error,''),160), d.watch_expires_at, (d.page_token is not null) from drive_integrations d join organizations o on o.id=d.org_id"
-          Q "agendamentos que citam o Drive (sem o segredo)" "select jobname, schedule, active, regexp_replace(regexp_replace(command, 'Bearer [A-Za-z0-9._-]+', 'Bearer ***', 'g'), '(secret|token|key)[^,)]*', '\1=***', 'gi') from cron.job where command ilike '%drive%' or jobname ilike '%drive%'"
+          Q "agendamentos do Drive (só nome e horário)" "select jobname, schedule, active from cron.job where jobname ilike '%drive%'"
           Q "execuções recentes do agendamento do Drive" "select to_char(r.start_time,'MM-DD HH24:MI'), r.status, left(coalesce(r.return_message,''),100) from cron.job_run_details r join cron.job j using(jobid) where j.jobname ilike '%drive%' order by r.start_time desc limit 8"
           Q "respostas HTTP recentes (pg_net)" "select to_char(created,'MM-DD HH24:MI'), status_code, left(coalesce(error_msg,''),100), left(content,120) from net._http_response order by created desc limit 8"
           Q "execuções do sync" "select to_char(started_at,'MM-DD HH24:MI'), trigger, status, left(coalesce(error,''),120), coalesce(stats::text,'') from sync_runs order by started_at desc limit 10"
           Q "eventos de erro recentes do sync" "select to_char(created_at,'MM-DD HH24:MI'), level, left(message,140) from sync_events where level in ('warn','error') order by created_at desc limit 10"
           Q "itens do Drive: total e mais recente visto" "select count(*), max(seen_at), max(modified_time) from drive_items"
           Q "músicas: total, importadas pelo Drive e última sincronizada" "select count(*), count(*) filter (where source='drive_folder'), max(last_synced_at) from songs"
+          Q "músicas por origem e situação" "select source, status, count(*) from songs group by 1,2 order by 1,2"
+          Q "músicas ativas do Drive cuja pasta NÃO está mais no Drive (versões antigas)" "select count(*) from songs s where s.source='drive' and s.status<>'removed' and not exists (select 1 from drive_items d where d.org_id=s.org_id and d.song_folder_id=s.drive_folder_id)"
+          Q "exemplos dessas músicas" "select s.title, s.status, to_char(s.last_synced_at,'MM-DD HH24:MI') from songs s where s.source='drive' and s.status<>'removed' and not exists (select 1 from drive_items d where d.org_id=s.org_id and d.song_folder_id=s.drive_folder_id) order by s.title limit 15"
+          Q "pastas do Drive que não viraram música (sem .RPP etc.)" "select count(distinct folder_id) from sync_events where level='error' and created_at > now() - interval '2 days'"
+          Q "pastas do Drive sem música correspondente" "select count(distinct d.song_folder_id) from drive_items d where d.song_folder_id is not null and not exists (select 1 from songs s where s.org_id=d.org_id and s.drive_folder_id=d.song_folder_id)"
