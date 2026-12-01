@@ -32,6 +32,8 @@ export function setSpace(teamId, persist = true) {
   document.dispatchEvent(new CustomEvent("space-changed"));
 }
 function restoreSpace() {
+  if (state.verComo?.team && state.verComo.team !== "all" && findTeam(state.verComo.team)) return setSpace(state.verComo.team, false);   // "Servo/Líder · time": entra no próprio time
+  if (state.verComo) return setSpace(null, false);   // demais visões começam na igreja; dali a pessoa entra em qualquer time
   let saved = null; try { saved = localStorage.getItem(spaceKey()); } catch {}
   if (saved === "church" && !teamOnly()) return setSpace(null, false);
   setSpace(findTeam(saved)?.id || state.myTeams[0]?.id || null, false);
@@ -51,7 +53,7 @@ export const realDeveloper = () => state.profile?.is_developer === true;
 export const isDemoAdmin = () => state.user?.email === "admin@demo.somos.invalid";
 export const canVerComo = () => realDeveloper() || isDemoAdmin();
 export const isDeveloper = () => realDeveloper() && !state.verComo;   // "ver como" desliga o modo desenvolvedor na interface
-export const teamOnly = () => globalThis.SOMOS_OPEN !== true && !isDeveloper() && state.myTeams.length > 0 && (!!state.org?.team_only || (RESTRICT_TO_TEAMS && !isAdmin()));
+export const teamOnly = () => globalThis.SOMOS_OPEN !== true && !isDeveloper() && !state.verComo && state.myTeams.length > 0 && (!!state.org?.team_only || (RESTRICT_TO_TEAMS && !isAdmin()));
 // caminhos que ficam fechados nesse modo (nada além do que é do time e da própria pessoa)
 export function blockedInTeamOnly(path) {
   if (!teamOnly()) return false;
@@ -440,21 +442,23 @@ export async function loadSession() {
 // "Ver como" (só desenvolvedor): simula na interface o ponto de vista de visitante, servo, líder ou administrador.
 // Muda apenas o que o app mostra; os dados continuam sendo lidos com o acesso do desenvolvedor.
 const VC_KEY = "somos.verComo";
-export function getVerComo() { try { return JSON.parse(localStorage.getItem(VC_KEY) || "null"); } catch { return null; } }
-export function setVerComo(v) { try { v ? localStorage.setItem(VC_KEY, JSON.stringify(v)) : localStorage.removeItem(VC_KEY); } catch { /* sem armazenamento */ } }
+// a conta de demonstração começa como membro geral da igreja (SOMOS Um); dali a pessoa escolhe a visão que quer apresentar
+export function getVerComo() { let v = null; try { v = JSON.parse(localStorage.getItem(VC_KEY) || "null"); } catch { /* sem armazenamento */ } return v || (isDemoAdmin() ? { tipo: "visitante" } : null); }
+export function setVerComo(v) { if (!v && isDemoAdmin()) v = { tipo: "admin" }; try { v ? localStorage.setItem(VC_KEY, JSON.stringify(v)) : localStorage.removeItem(VC_KEY); } catch { /* sem armazenamento */ } }
 export function verComoLabel(v = state.verComo) {
   if (!v) return "";
-  const t = (state.orgTeams || []).find((x) => x.id === v.team)?.name || "";
-  return v.tipo === "lider" ? `Líder · ${t}` : v.tipo === "servo" ? `Servo · ${t}` : v.tipo === "admin" ? "Administrador da igreja" : v.tipo === "pastor" ? "Pastor (SOMOS Chamados)" : "Membro sem ministério (SOMOS Um)";
+  const t = v.team === "all" ? "todos os ministérios" : (state.orgTeams || []).find((x) => x.id === v.team)?.name || "";
+  return v.tipo === "lider" ? (v.team === "all" ? "Líder de todos os ministérios" : `Líder · ${t}`) : v.tipo === "servo" ? (v.team === "all" ? "Servo de todos os ministérios" : `Servo · ${t}`) : v.tipo === "admin" ? "Administrador da igreja" : v.tipo === "pastor" ? "Pastor (SOMOS Chamados)" : "Membro sem ministério (SOMOS Um)";
 }
 function applyVerComo() {
   state.verComo = null;
   const v = canVerComo() ? getVerComo() : null;
   if (!v || !state.org) return;
-  const team = (state.orgTeams || []).find((x) => x.id === v.team);
-  if ((v.tipo === "lider" || v.tipo === "servo") && !team) return;   // time de outra igreja: ignora
+  const all = v.team === "all";   // líder/servo de todos os ministérios: dá para entrar em qualquer time da igreja
+  const team = all ? null : (state.orgTeams || []).find((x) => x.id === v.team);
+  if ((v.tipo === "lider" || v.tipo === "servo") && !team && !all) return;   // time de outra igreja: ignora
   state.verComo = v;
-  const mine = team ? [{ ...team, is_leader: v.tipo === "lider" }] : [];
+  const mine = all ? (state.orgTeams || []).map((x) => ({ ...x, is_leader: v.tipo === "lider" })) : team ? [{ ...team, is_leader: v.tipo === "lider" }] : [];
   state.role = v.tipo === "admin" ? "admin" : "member";
   state.myTeams = mine; state.leaderOf = new Set(mine.filter((x) => x.is_leader).map((x) => x.id)); state.agendaCoord = false;
   const pastor = v.tipo === "pastor";   // liderança geral: sem administrar a igreja, com cuidado e pessoas
@@ -492,7 +496,7 @@ export async function selectOrg(orgId, persist = true) {
     applyVerComo();
   }
   if (state.space) state.space = findTeam(state.space.id); // dados atualizados do time
-  if (persist || !state.space) restoreSpace();
+  if (persist || !state.space || state.verComo) restoreSpace();
   applyOrgTheme();
   document.dispatchEvent(new CustomEvent("org-changed"));
 }

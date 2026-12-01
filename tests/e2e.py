@@ -673,9 +673,14 @@ with sync_playwright() as pw:
     t = menu_texto(); assert "Indisponibilidades" in t and "Disponibilidade\n" not in t + "\n", t
     ver_como("Líder · Louvor Esperança")
     t = menu_texto(); assert "Disponibilidade" in t and "Indisponibilidades" not in t, t
+    ver_como("Líder de todos os ministérios")
+    expect(dani.locator("#vcbar")).to_contain_text("todos os ministérios", timeout=10000)
+    nav = dani.locator(".bottomnav").inner_text(); assert "Buscar" in nav and "Cuidado" in nav and "Início" in nav, nav   # mesma barra da visão da igreja, não a do modo restrito
+    ver_como("Servo de todos os ministérios")
+    expect(dani.locator("#vcbar")).to_contain_text("todos os ministérios", timeout=10000)
     ver_como("Pastor (SOMOS Chamados)")
     expect(dani.locator("#vcbar")).to_contain_text("Pastor", timeout=10000)
-    ver_como("Membro sem ministério")
+    ver_como("Membro (SOMOS Um)")
     expect(dani.locator("#vcbar")).to_contain_text("sem ministério"); assert "Indisponibilidades" not in menu_texto()
     dani.locator("#vcbar [data-vc-do=sair]").click(); dani.wait_for_timeout(1500); expect(dani.locator("#vcbar")).to_have_count(0)
     ok("Ver como: servo, líder e membro sem ministério; sair da simulação")
@@ -685,9 +690,13 @@ with sync_playwright() as pw:
     subprocess.run(["psql", "-q", "-v", "ON_ERROR_STOP=1", "-f", "supabase/seed/demo-igreja.sql"], env=dict(os.environ, PGHOST="127.0.0.1", PGPORT="54322", PGUSER="postgres", PGPASSWORD="postgres"), check=True, capture_output=True)
     cd, pd = ctx(br)
     pd.goto(BASE + "/"); pd.fill("input[name=email]", "admin"); pd.fill("input[name=password]", "admin123"); pd.locator("#go").click()
+    expect(pd.locator("#vcbar")).to_contain_text("sem ministério", timeout=20000)   # a demonstração começa como membro geral
     expect(pd.locator(".brand")).to_have_count(1, timeout=20000); expect(pd.locator(".brand [alt*='Vida Nova'], .brand:has-text('Vida Nova')").first).to_be_visible(timeout=20000)
-    pd.locator(".menubtn").click(); pd.locator("[data-menuact=vercomo]").click(); pd.locator(".sheet [data-vc]", has_text="Membro sem ministério").click()
+    pd.locator(".menubtn").click(); pd.locator("[data-menuact=vercomo]").click(); pd.locator(".sheet [data-vc]", has_text="Membro (SOMOS Um)").click()
     expect(pd.locator("#vcbar")).to_contain_text("sem ministério", timeout=10000)
+    pd.locator(".menubtn").click(); pd.locator("[data-menuact=vercomo]").click(); pd.locator(".sheet [data-vc]", has_text="Líder de todos").click()
+    expect(pd.locator("#vcbar")).to_contain_text("todos os ministérios", timeout=10000)
+    nav = pd.locator(".bottomnav").inner_text(); assert "Buscar" in nav and "Cuidado" in nav, nav
     cd.close()
     ok("entrada da demonstração (admin/admin123) abre a igreja fictícia e permite Ver como")
     # visitante: link/QR da igreja abre direto a página pública, sem login
