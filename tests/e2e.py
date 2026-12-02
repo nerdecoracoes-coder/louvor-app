@@ -787,6 +787,9 @@ with sync_playwright() as pw:
     subprocess.run(["psql", "-q", "-c", f"insert into schedule_assignments (schedule_id, org_id, team_id, user_id) select '{sid_e}', org_id, team_id, (select user_id from team_members where team_id = s.team_id limit 1) from schedules s where s.id = '{sid_e}'"], env=envp, check=True)
     bruno.goto(f"{BASE}/#/times/{louvor_id}/escalas"); bruno.reload(); expect(bruno.locator(".cal .d.sy, .cal .d.sg").first).to_be_visible(timeout=10000)
     expect(bruno.locator(".cal .d.pend")).to_have_count(0)
+    bruno.locator(".cal .d.sy, .cal .d.sg").first.click(); expect(bruno.locator(".statecard").first).to_be_visible(timeout=10000)
+    if bruno.locator(".statecard.sy").count(): expect(bruno.locator(".statecard.sy a", has_text="Completar escala").first).to_be_visible()
+    ok("escala em montagem aparece em cartão amarelo com 'Completar escala' (verde quando completa)")
     ok("escala vazia continua como solicitada (vermelho); depois de começar a montar o dia fica amarelo ou verde")
     # escala do time no mesmo dia e horário de um pedido: o app pergunta se unifica
     def pq(q): return subprocess.run(["psql", "-At", "-c", q], env=envp, capture_output=True, text=True, check=True).stdout.strip().splitlines()

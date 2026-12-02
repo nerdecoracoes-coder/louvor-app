@@ -1654,6 +1654,11 @@ label.li input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--a
 .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 10px 2px 0; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend .lg { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
+.statecard { margin: 14px 0; padding: 12px 14px 12px; border-radius: 12px; }
+.statecard .pt { display: flex; align-items: center; gap: 8px; font-size: 14px; margin-bottom: 6px; }
+.statecard.sy { background: rgba(229, 180, 90, .14); border: 1.5px solid var(--warn); } .statecard.sy .pt { color: var(--warn); }
+.statecard.sg { background: rgba(95, 207, 159, .13); border: 1.5px solid var(--ok); } .statecard.sg .pt { color: var(--ok); }
+.statecard .sched { background: transparent; border: 0; box-shadow: none; padding-left: 0; padding-right: 0; }
 .legend .lg.pend { background: var(--danger); } .legend .lg.sy { background: var(--warn); } .legend .lg.sg { background: var(--ok); }
 
 /* modo "copiar escala" no calendário do time */
