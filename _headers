@@ -10,3 +10,13 @@
   Cache-Control: no-cache
 /
   Cache-Control: no-cache
+/manifest.json
+  Cache-Control: no-cache
+/icon.svg
+  Cache-Control: no-cache
+/icon-192.png
+  Cache-Control: no-cache
+/icon-512.png
+  Cache-Control: no-cache
+/icon-512-maskable.png
+  Cache-Control: no-cache

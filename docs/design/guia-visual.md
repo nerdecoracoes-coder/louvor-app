@@ -52,3 +52,9 @@ Referência: `referencia-visual.jpg` (3 celulares: Testemunhos, Início, Edifica
 - O cartão **"Escala solicitada"** (evento da agenda pedido a um time, ainda sem escala) aparece só no início do próprio time e só para quem lidera. A página da igreja é comum a todos e não mostra assuntos de time.
 - Calendário do time: **vermelho** = escala solicitada e não atendida (só líderes); **amarelo** = escala criada mas incompleta ou ainda rascunho; **verde** = publicada e completa. Completa = ao menos uma pessoa em cada função do palco do time (ou ao menos uma pessoa, se o palco não foi montado) + repertório nos times que usam repertório. Vale para todos do time (rascunhos só aparecem para quem lidera).
 - **Copiar** (no editor, criar ou editar): leva ao calendário do time (`?copiar=1`); o líder escolhe uma escala e marca o que copiar (tudo, participantes, repertório, roteiro); volta ao editor com o que já tinha digitado e o que foi copiado. O rascunho fica em `sessionStorage` (`somos.copy`).
+
+## Trocar o ícone do aplicativo (atualização automática)
+- Troque os arquivos `icon-192.png`, `icon-512.png`, `icon-512-maskable.png` (e `icon.svg`) e **aumente o número `?v=` em `manifest.json` e `index.html`** (hoje `v=2`). O Chrome do Android confere o manifesto sozinho, vê o ícone novo e atualiza o ícone na tela inicial na próxima abertura do app (em até cerca de 1 dia), sem desinstalar.
+- `manifest.json` e os ícones são servidos com `no-cache` (arquivo `_headers`) para o aparelho sempre ver a versão nova.
+- No iPhone/iPad o sistema não atualiza o ícone da tela inicial sozinho: só reinstalando o atalho.
+
