@@ -1682,3 +1682,8 @@ label.li input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--a
 /* Título de página nunca passa por cima dos botões: se não couber na linha, os botões descem */
 .pagehead { flex-wrap: wrap; row-gap: 10px; }
 .pagehead h1 { flex: 1 1 0; min-width: min-content; overflow-wrap: break-word; font-size: clamp(26px, 8.2vw, 34px); }
+
+/* Área de toque mínima de 44 px (Apple): botões pequenos e chips ganham área invisível acima e abaixo, sem mudar o visual */
+.btn.sm, .chip { position: relative; }
+.btn.sm::after { content: ""; position: absolute; left: 0; right: 0; top: -4px; bottom: -4px; }
+.chip::after { content: ""; position: absolute; left: 0; right: 0; top: -5px; bottom: -5px; }
