@@ -45,15 +45,17 @@ const cpSet = (v) => { try { v ? sessionStorage.setItem(CP_KEY, JSON.stringify(v
 // Duplicar escala: copia a versão SALVA da escala para uma nova data, como rascunho, com o que a pessoa marcar.
 async function duplicateSchedule(sched) {
   const d0 = ymd(sched.starts_at);
+  const rq = await sb.from("schedule_rehearsals").select("starts_at,notes").eq("schedule_id", sched.id).order("starts_at");
+  const rehS = rq.error ? [] : rq.data || [];   // ensaios da escala de origem (a opção só aparece se houver)
   const sw = (id, title, sub) => `<label class="switchrow"><span class="grow"><b>${title}</b><small>${sub}</small></span><span class="switch"><input type="checkbox" id="${id}" checked><i></i></span></label>`;
   const sh = sheet(`<h3>Duplicar escala</h3><p class="small muted" style="margin-top:-6px">Cria uma cópia de “${esc(sched.title)}” como rascunho. Vale a versão já salva.</p>
     <div class="dt3"><fieldset class="of"><legend>Nova data *</legend><input type="date" id="dd" value="${addDays(d0, 7)}"></fieldset>
       <fieldset class="of"><legend>Início *</legend><input type="time" id="dt" value="${fTime(sched.starts_at)}"></fieldset></div>
-    <div class="list mt">${sw("cAll", "Manter tudo", "Participantes, músicas e roteiro")}
-      ${sw("cPeople", "Participantes", "As mesmas pessoas nas mesmas funções")}${sw("cSongs", "Músicas", "As mesmas músicas, com versão e tom")}${sw("cCues", "Roteiro", "Os mesmos itens do roteiro do culto")}</div>
-    <p class="small muted mt">Nome, tipo, local, observações e cores sempre vêm junto. Os ensaios não são copiados.</p>
+    <div class="list mt">${sw("cAll", "Manter tudo", rehS.length ? "Participantes, músicas, roteiro e ensaio" : "Participantes, músicas e roteiro")}
+      ${sw("cPeople", "Participantes", "As mesmas pessoas nas mesmas funções")}${sw("cSongs", "Músicas", "As mesmas músicas, com versão e tom")}${sw("cCues", "Roteiro", "Os mesmos itens do roteiro do culto")}${rehS.length ? sw("cReh", rehS.length > 1 ? "Ensaios" : "Ensaio", "Mesmo horário e anotações, na mesma distância da nova data") : ""}</div>
+    <p class="small muted mt">Nome, tipo, local, observações e cores sempre vêm junto.</p>
     <button class="btn primary block mt" id="dgo">${icon("check")} Duplicar</button>`, { wide: true });
-  const q = (id) => sh.el.querySelector("#" + id), subs = ["cPeople", "cSongs", "cCues"];
+  const q = (id) => sh.el.querySelector("#" + id), subs = ["cPeople", "cSongs", "cCues", "cReh"].filter((k) => q(k));
   q("cAll").onchange = () => subs.forEach((i) => { q(i).checked = q("cAll").checked; });
   subs.forEach((i) => { q(i).onchange = () => { q("cAll").checked = subs.every((k) => q(k).checked); }; });
   q("dgo").onclick = async (e) => {
@@ -78,6 +80,10 @@ async function duplicateSchedule(sched) {
       if (q("cSongs").checked) {
         const ss = await must(sb.from("schedule_songs").select("song_id,position,title_snapshot,artist_snapshot,song_key,notes,version_id,version_name,bpm").eq("schedule_id", sched.id).order("position"));
         if (ss.length) await must(sb.from("schedule_songs").insert(ss.map((x) => ({ ...x, schedule_id: id, org_id: sched.org_id, team_id: sched.team_id }))));
+      }
+      if (q("cReh")?.checked && rehS.length) {   // ensaios: mesma distância (em dias) e mesmo horário em relação à nova data
+        const shift = Math.round((new Date(date + "T12:00:00") - new Date(d0 + "T12:00:00")) / 864e5);
+        await must(sb.from("schedule_rehearsals").insert(rehS.map((r) => ({ schedule_id: id, org_id: sched.org_id, team_id: sched.team_id, starts_at: fromLocal(addDays(ymd(r.starts_at), shift), fTime(r.starts_at)), notes: r.notes }))));
       }
       if (q("cCues").checked) {
         const cs = await must(sb.from("schedule_cues").select("*").eq("schedule_id", sched.id).order("position"));
@@ -199,6 +205,11 @@ async function editor(el, scheduleId, teamId) {
         }
         if (cp.opts.songs) f.songs = mapSongs(await must(sb.from("schedule_songs").select(SONG_SEL).eq("schedule_id", cp.from).order("position")));
         if (cp.opts.cues) { cueList = await must(sb.from("schedule_cues").select("*").eq("schedule_id", cp.from).order("position")); cueCount = cueList.length; }
+        if (cp.opts.rehs && f.date) {
+          const rr = await sb.from("schedule_rehearsals").select("starts_at,notes").eq("schedule_id", cp.from).order("starts_at");
+          const shift = Math.round((new Date(f.date + "T12:00:00") - new Date(ymd(src.starts_at) + "T12:00:00")) / 864e5);
+          if (!rr.error) f.rehs = (rr.data || []).map((r) => ({ date: addDays(ymd(r.starts_at), shift), time: fTime(r.starts_at), notes: r.notes || "" }));
+        }
         copiedFrom = src; toast(`Copiado da escala “${src.title}” de ${fDate(src.starts_at)}. Confira e salve.`);
       }
     }
@@ -997,7 +1008,7 @@ async function calendar(el, scope) {
     const cev = tid ? await once("cev", () => churchEventsOf(tid, first, last)) : [];
     // situação de cada escala do time: verde = publicada e completa; amarelo = existe, mas falta algo (ou ainda é rascunho)
     // completa = ao menos uma pessoa em cada função do palco do time (ou ao menos uma pessoa, se o palco não foi montado) + repertório, nos times que usam repertório
-    const sts = new Map(), started = new Set();
+    const sts = new Map(), started = new Set(), miss = new Map();
     if (tid && evs.length) {
       const ids = evs.map((e) => e.id);
       const [as, ss, stg] = await once("stat", () => Promise.all([sb.from("schedule_assignments").select("schedule_id,role_id").in("schedule_id", ids), sb.from("schedule_songs").select("schedule_id").in("schedule_id", ids), loadStage(tid)]));
@@ -1007,6 +1018,7 @@ async function calendar(el, scope) {
         if (mine.length || hasSongs) started.add(e.id);   // escala vazia (ninguém escalado, sem músicas) ainda não começou a ser montada
         const people_ok = mine.length > 0 && need.every((r) => roles.has(r)), songs_ok = !needSongs || hasSongs;
         sts.set(e.id, e.status === "published" && people_ok && songs_ok ? "ok" : "warn");
+        miss.set(e.id, { people: !people_ok, songs: !songs_ok });   // o que falta: aparece em vermelho no cartão amarelo
       }
     }
     // pedido da agenda só é atendido quando a escala ligada a ele já foi começada.
@@ -1047,7 +1059,7 @@ async function calendar(el, scope) {
       ${inTeam && canManageTeam(state.space.id) ? `<div class="menulist"><a href="#/panorama">${icon("bars")}<span class="grow">Panorama de escalas<small>Quantas vezes cada pessoa serve no mês</small></span>${icon("chevronRight", "chev")}</a></div>` : ""}
       ${mode === "timeline" ? "" : `${dayEvs.length || pendDay.length ? `<div class="sec"><h2>${esc(cap(fDateLong(selDay + "T15:00:00Z")))}</h2></div>` : ""}
       ${pendDay.map((c) => `<div class="pending"><div class="pt">${icon("bell")}<b>Escala solicitada</b></div><div class="prow" style="cursor:default"><span class="grow"><b>${esc(c.title)}</b><small>${fTime(c.starts_at)} · evento da igreja</small></span>${canManageTeam(tid) && !c.unify ? `<a class="btn primary sm" href="#/escala/nova/${tid}?evento=${c.id}">Criar escala</a>` : ""}</div>${c.unify && canManageTeam(tid) ? `<p class="small mt-s">Já existe a escala <b>${esc(c.unify.title)}</b> neste dia e horário. Quer unificar com o pedido da igreja?</p><div class="row gap wrap"><button class="btn primary sm" data-unify="${c.unify.id}:${c.id}">Unificar</button><a class="btn ghost sm" href="#/escala/${c.unify.id}">Abrir escala</a><a class="btn ghost sm" href="#/escala/nova/${tid}?evento=${c.id}">Criar outra</a></div>` : ""}</div>`).join("")}
-      ${dayEvs.map((s) => tid ? `<div class="statecard ${sts.get(s.id) === "ok" ? "sg" : "sy"}"><div class="pt">${icon(sts.get(s.id) === "ok" ? "check" : "clock")}<b>${sts.get(s.id) === "ok" ? "Escala completa" : "Escala em montagem"}</b></div>${schedRow(s)}${sts.get(s.id) !== "ok" && canManageTeam(tid) ? `<div class="row end"><a class="btn primary sm" href="#/escala/${s.id}/editar">Completar escala</a></div>` : ""}</div>` : schedRow(s)).join("")}`}`;
+      ${dayEvs.map((s) => tid ? `<div class="statecard ${sts.get(s.id) === "ok" ? "sg" : "sy"}"><div class="pt">${icon(sts.get(s.id) === "ok" ? "check" : "clock")}<b>${sts.get(s.id) === "ok" ? "Escala completa" : "Escala em montagem"}</b></div>${schedRow(s, { miss: sts.get(s.id) === "ok" ? null : miss.get(s.id) })}${sts.get(s.id) !== "ok" && canManageTeam(tid) ? `<div class="row end"><a class="btn primary sm" href="#/escala/${s.id}/editar">Completar escala</a></div>` : ""}</div>` : schedRow(s)).join("")}`}`;
   }
   async function loadExtra(ids) {
     const [as, ss] = await Promise.all([
@@ -1084,22 +1096,23 @@ async function calendar(el, scope) {
     }).join("");
   }
   const backToEditor = (v) => { cpSet(v); location.hash = picking.back.replace(/^#/, "") + (picking.back.includes("?") ? "&" : "?") + "copiado=1"; };
-  if (picking) el.addEventListener("click", (e) => {
+  if (picking) el.addEventListener("click", async (e) => {
     if (e.target.closest("#cpcancel")) return backToEditor({ ...picking, mode: "apply", from: null, opts: null });
     const a = e.target.closest('a[href^="#/escala/"]'); if (!a) return;
     e.preventDefault(); e.stopImmediatePropagation();
     const id = a.getAttribute("href").replace("#/escala/", "").split(/[/?]/)[0];
     if (id === picking.scheduleId) return toast("Escolha outra escala, não esta que você está editando.", "err");
     const rep_ = teamHasRepertoire(state.orgTeams.find((t) => t.id === picking.team));
+    const rq = await sb.from("schedule_rehearsals").select("id").eq("schedule_id", id).limit(1), srcHasReh = !rq.error && (rq.data || []).length > 0;
     const sw = (i, t, sub) => `<label class="switchrow"><span class="grow"><b>${t}</b><small>${sub}</small></span><span class="switch"><input type="checkbox" id="${i}" checked><i></i></span></label>`;
-    const sh = sheet(`<h3>O que copiar desta escala?</h3><div class="list">${sw("kAll", "Copiar tudo", "Participantes, repertório e roteiro")}${sw("kPeople", "Participantes", "As mesmas pessoas nas mesmas funções")}${rep_ ? sw("kSongs", "Repertório", "As mesmas músicas, com versão e tom") : ""}${sw("kCues", "Roteiro", "Os mesmos itens do roteiro do culto")}</div>
+    const sh = sheet(`<h3>O que copiar desta escala?</h3><div class="list">${sw("kAll", "Copiar tudo", srcHasReh ? "Participantes, repertório, roteiro e ensaio" : "Participantes, repertório e roteiro")}${sw("kPeople", "Participantes", "As mesmas pessoas nas mesmas funções")}${rep_ ? sw("kSongs", "Repertório", "As mesmas músicas, com versão e tom") : ""}${sw("kCues", "Roteiro", "Os mesmos itens do roteiro do culto")}${srcHasReh ? sw("kReh", "Ensaio", "Mesmo horário e anotações, na mesma distância da nova data") : ""}</div>
       <button class="btn primary block mt" id="kgo">${icon("check")} Copiar</button>`, { wide: true });
-    const q = (k) => sh.el.querySelector("#" + k), subs = ["kPeople", "kSongs", "kCues"].filter((k) => q(k));
+    const q = (k) => sh.el.querySelector("#" + k), subs = ["kPeople", "kSongs", "kCues", "kReh"].filter((k) => q(k));
     q("kAll").onchange = () => subs.forEach((k) => { q(k).checked = q("kAll").checked; });
     subs.forEach((k) => { q(k).onchange = () => { q("kAll").checked = subs.every((x) => q(x).checked); }; });
     q("kgo").onclick = () => {
-      const opts = { people: q("kPeople").checked, songs: !!q("kSongs")?.checked, cues: q("kCues").checked };
-      if (!opts.people && !opts.songs && !opts.cues) return toast("Marque o que você quer copiar.", "err");
+      const opts = { people: q("kPeople").checked, songs: !!q("kSongs")?.checked, cues: q("kCues").checked, rehs: !!q("kReh")?.checked };
+      if (!opts.people && !opts.songs && !opts.cues && !opts.rehs) return toast("Marque o que você quer copiar.", "err");
       sh.close(); backToEditor({ ...picking, mode: "apply", from: id, opts });
     };
   }, true);

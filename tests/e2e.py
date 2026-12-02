@@ -1116,11 +1116,13 @@ with sync_playwright() as pw:
         for k in uncheck: bruno.locator(f".sheet #{k}").uncheck(force=True)
         bruno.locator(".sheet #dgo").click(); bruno.wait_for_url(lambda u: re.search(r"/escala/([0-9a-f-]{36})/editar$", u) and sid not in u, timeout=15000)
         return re.search(r"/escala/([0-9a-f-]{36})", bruno.url).group(1)
+    subprocess.run(["psql", "-q", "-c", f"insert into schedule_rehearsals (schedule_id, org_id, team_id, starts_at, notes) select '{sid}', org_id, team_id, starts_at - interval '1 day 1 hour', 'Ensaio teste' from schedules where id = '{sid}'"], env=env0, check=True)
     d1 = dup([]); assert d1 != sid
+    assert cnt("schedule_rehearsals", d1) == 1, "duplicar tudo não copiou o ensaio"
     assert cnt("schedule_songs", d1) == cnt("schedule_songs", sid) > 0 and cnt("schedule_assignments", d1) == cnt("schedule_assignments", sid), "duplicar tudo não copiou"
     st = subprocess.run(["psql", "-At", "-c", f"select status || ':' || (starts_at::date - (select starts_at::date from schedules where id='{sid}')) from schedules where id = '{d1}'"], env=env0, capture_output=True, text=True, check=True).stdout.strip()
     assert st == "draft:7", st
-    d2 = dup(["cSongs", "cCues"])
+    d2 = dup(["cSongs", "cCues", "cReh"]); assert cnt("schedule_rehearsals", d2) == 0
     assert cnt("schedule_songs", d2) == 0 and cnt("schedule_cues", d2) == 0 and cnt("schedule_assignments", d2) == cnt("schedule_assignments", sid), "duplicar só participantes copiou o que não devia"
     ok("duplicar escala: tudo (rascunho, +7 dias) e só participantes")
     # copiar (fluxo inverso): do editor ao calendário, escolher a escala e o que copiar, voltar com o rascunho preservado

@@ -1675,3 +1675,6 @@ label.li input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--a
 .reh-card .reh-i { padding: 8px 0 0; gap: 12px; } .reh-card .reh-i + .reh-i { margin-top: 6px; }
 .reh-card .reh-time { font-size: 22px; min-width: 64px; }
 .reh-card .reh-i b { font-size: 15px; } .reh-card .reh-i small { font-size: 13px; }
+
+.sc-counts .miss { color: var(--danger); font-weight: 700; }
+.sc-counts .miss .ic { color: var(--danger); }

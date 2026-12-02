@@ -40,12 +40,12 @@ export async function upcomingAssignments(limit = 6) {
   return [...by.values()].sort((a, b) => a.starts_at.localeCompare(b.starts_at)).slice(0, limit);
 }
 
-export function schedRow(s, { showTeam = true, feature = false } = {}) {
+export function schedRow(s, { showTeam = true, feature = false, miss = null } = {}) {
   const roles = s.roles || [];
   const where = [s.location, showTeam && s.teams ? s.teams.name : null].filter(Boolean).join(" · ");
   const status = s.status === "draft" ? `<span class="tag gray">Rascunho</span>` : s.ask_confirmation === false ? "" : s.seen_at === null ? `<span class="tag soft">Nova</span>` : s.seen_at ? `<span class="seen">${icon("check")} Visto</span>` : "";
   // quantidade de participantes e de músicas (quando a escala foi enriquecida), para não precisar abrir a escala
-  const counts = s.people ? `<span class="sc-counts" style="margin-left:auto"><span>${icon("users")}${s.people.length}</span><span>${icon("music")}${s.songCount || 0}</span></span>` : "";
+  const counts = s.people ? `<span class="sc-counts" style="margin-left:auto"><span${miss?.people ? ' class="miss" title="Falta gente nesta escala"' : ""}>${icon("users")}${s.people.length}</span><span${miss?.songs ? ' class="miss" title="Falta repertório"' : ""}>${icon("music")}${s.songCount || 0}</span></span>` : "";
   return `<a class="sched${feature ? " feature" : ""}${s.status === "draft" ? " draft" : ""}" href="#/escala/${s.id}">
     <div class="date"><span>${fDow(s.starts_at)}</span><b>${fDay(s.starts_at)}</b><span>${fMon(s.starts_at)}</span></div>
     <div class="info"><h3>${esc(s.title)}</h3><div class="meta">${fTime(s.starts_at)}${where ? ` · ${esc(where)}` : ""}</div>
