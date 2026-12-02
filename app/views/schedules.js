@@ -481,7 +481,8 @@ async function editor(el, scheduleId, teamId) {
     const nPeople = [...f.picks.values()].flat().length;
     const tabs = [["detalhes", "Detalhes", null], ["participantes", "Participantes", nPeople], ...(showSongs ? [["musicas", "Músicas", f.songs.length]] : []), ...(showCues ? [["roteiro", "Roteiro", cueList ? cueList.length : cueCount]] : [])];
     el.innerHTML = `<div class="pagehead"><a class="back" href="${scheduleId ? `#/escala/${scheduleId}` : `#/times/${f.team}`}">${icon("chevronLeft")}</a><h1>${scheduleId ? "Editar escala" : "Nova escala"}</h1>
-      ${sched ? `<span class="tag ${sched.status === "published" ? "ok" : "gray"}">${sched.status === "published" ? "Publicada" : "Rascunho"}</span><button type="button" class="btn ghost sm" id="dupbtn">${icon("copy")} Duplicar</button>` : ""}<button type="button" class="btn ghost sm" id="copybtn">${icon("copy")} Copiar</button></div>
+      ${sched ? `<span class="tag ${sched.status === "published" ? "ok" : "gray"}" style="margin-left:auto;white-space:nowrap">${sched.status === "published" ? "Publicada" : "Rascunho"}</span>` : ""}</div>
+    <div class="row gap mb" style="margin-top:-6px">${sched ? `<button type="button" class="btn ghost sm grow" id="dupbtn">${icon("copy")} Duplicar</button>` : ""}<button type="button" class="btn ghost sm grow" id="copybtn">${icon("copy")} Copiar</button></div>
     <div class="tabsbar etabs" role="tablist">${tabs.map(([k, l, n]) => `<button type="button" role="tab" data-etab="${k}" class="${f.tab === k ? "on" : ""}"><span class="tl">${icon(TABICO[k])}${n != null ? `<i class="cnt">${n}</i>` : ""}</span><span class="tn">${l}</span></button>`).join("")}</div>
     ${f.tab === "detalhes" ? tabDetails(team) : f.tab === "participantes" ? tabPeople() : f.tab === "musicas" ? tabSongs() : tabCues()}
     <div style="height:84px"></div>
