@@ -66,8 +66,8 @@ describe("coordenador de agenda", () => {
     expect((await lider.api.rpc("my_pending_scales")).data.map((p: any) => p.team_id)).toEqual([louvor]);
     const s = await lider.api.post("schedules", { org_id: org, team_id: louvor, title: "Culto", starts_at: when(10), church_event_id: ev, created_by: lider.id });
     expect(s.status).toBe(201);
-    // escala vazia (ninguém escalado, sem músicas) ainda não atende o pedido da agenda
-    expect((await lider.api.rpc("my_pending_scales")).data).toHaveLength(1);
+    // escala ligada ao pedido já atende, mesmo vazia
+    expect((await lider.api.rpc("my_pending_scales")).data).toHaveLength(0);
     const sid = Array.isArray(s.data) ? s.data[0].id : s.data.id;
     expect((await lider.api.post("schedule_assignments", { schedule_id: sid, org_id: org, team_id: louvor, user_id: lider.id })).status).toBe(201);
     expect((await lider.api.rpc("my_pending_scales")).data).toHaveLength(0);

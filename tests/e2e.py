@@ -780,8 +780,8 @@ with sync_playwright() as pw:
     ok("calendário do time marca o dia do evento da igreja em vermelho até criar a escala")
     bruno.locator(".pending a", has_text="Criar escala").click(); expect(bruno.locator("input[name=title]")).to_have_value("Culto de celebração", timeout=10000)
     bruno.locator("#savebtn").click(); songs_ok(bruno); expect(bruno.locator(".toast").first).to_be_visible(timeout=10000)
-    # salvou a escala sem ninguém escalado e sem músicas: o pedido continua vermelho (escala vazia não atende)
-    bruno.goto(f"{BASE}/#/times/{louvor_id}/escalas"); expect(bruno.locator(".cal .d.pend")).to_have_count(1, timeout=10000)
+    # salvou a escala a partir do pedido (mesmo vazia): o pedido foi atendido, o dia fica amarelo
+    bruno.goto(f"{BASE}/#/times/{louvor_id}/escalas"); expect(bruno.locator(".cal .d.sy").first).to_be_visible(timeout=10000)
     # começou a montar (um participante): o dia sai do vermelho e fica amarelo (em montagem) ou verde (completa)
     sid_e = subprocess.run(["psql", "-At", "-c", "select s.id from schedules s where s.title = 'Culto de celebração' order by s.created_at desc limit 1"], env=envp, capture_output=True, text=True, check=True).stdout.strip()
     subprocess.run(["psql", "-q", "-c", f"insert into schedule_assignments (schedule_id, org_id, team_id, user_id) select '{sid_e}', org_id, team_id, (select user_id from team_members where team_id = s.team_id limit 1) from schedules s where s.id = '{sid_e}'"], env=envp, check=True)

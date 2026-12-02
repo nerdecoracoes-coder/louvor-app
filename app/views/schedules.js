@@ -1011,7 +1011,7 @@ async function calendar(el, scope) {
     for (const c of cev) {
       c.unify = evs.find((x) => x.team_id === tid && !x.church_event_id && sameTime(x.starts_at, c.starts_at)) || null;
       if (evs.some((x) => x.team_id === tid && x.church_event_id === c.id)) c.unify = null;
-      c.done = !c.unify && evs.some((x) => started.has(x.id) && x.team_id === tid && (x.church_event_id === c.id || (ymd(x.starts_at) === ymd(c.starts_at) && !sameTime(x.starts_at, c.starts_at))));
+      c.done = !c.unify && evs.some((x) => x.team_id === tid && (x.church_event_id === c.id || (started.has(x.id) && !x.church_event_id && ymd(x.starts_at) === ymd(c.starts_at) && !sameTime(x.starts_at, c.starts_at))));
     }
     // vermelho (só para quem lidera o time): evento da agenda pedido ao time e ainda sem escala
     const dayState = (key) => {
