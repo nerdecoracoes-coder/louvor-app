@@ -1664,3 +1664,14 @@ label.li input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--a
 .copybar { margin-bottom: 12px; border-color: var(--accent); }
 .copybar b { display: inline-flex; align-items: center; gap: 6px; color: var(--accent-ink, var(--accent)); }
 .copybar p { margin: 4px 0 8px; }
+
+/* Observações da escala: destaque no topo; ensaio mais compacto */
+.notecard { margin: 0 0 14px; padding: 14px 16px; border-radius: 12px; background: rgba(var(--accent-rgb, 55, 83, 209), .16); background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 4px 0 0 var(--accent), inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+.notecard .nt { display: flex; align-items: center; gap: 8px; color: var(--accent-ink); font-size: 15px; margin-bottom: 6px; } .notecard .nt .ic { width: 20px; height: 20px; }
+.notecard p { margin: 0; font-size: 17px; line-height: 1.45; font-weight: 500; color: var(--text); overflow-wrap: anywhere; }
+.reh-card { padding: 10px 14px; margin-bottom: 12px; }
+.reh-card .reh-h { font-size: 15px; } .reh-card .reh-h .ic { width: 18px; height: 18px; }
+.reh-card .reh-when { padding: 2px 10px; font-size: 13px; }
+.reh-card .reh-i { padding: 8px 0 0; gap: 12px; } .reh-card .reh-i + .reh-i { margin-top: 6px; }
+.reh-card .reh-time { font-size: 22px; min-width: 64px; }
+.reh-card .reh-i b { font-size: 15px; } .reh-card .reh-i small { font-size: 13px; }

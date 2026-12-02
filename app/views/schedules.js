@@ -861,7 +861,7 @@ async function detail(el, id, tab = "det") {
   };
   const rehCard = () => {
     if (!rehs.length && s.teams?.team_type !== "louvor") return "";
-    if (!rehs.length) return `<div class="reh-card empty"><div class="reh-h">${icon("music")}<b>Ensaio</b></div><p>Ainda não há ensaio marcado para esta escala.</p>${manage ? `<a class="btn primary sm" href="#/escala/${id}/editar">${icon("plus")} Marcar ensaio</a>` : ""}</div>`;
+    if (!rehs.length) return `<div class="reh-card empty"><div class="reh-h">${icon("music")}<b>Ensaio</b><span class="small muted">Nenhum marcado</span>${manage ? `<a class="btn ghost sm" style="margin-left:auto" href="#/escala/${id}/editar">${icon("plus")} Marcar</a>` : ""}</div></div>`;
     const now = Date.now(), next = rehs.find((r) => new Date(r.starts_at).getTime() >= now - 3600e3);
     return `<div class="reh-card${next && dayWord(next.starts_at) === "Hoje" ? " today" : ""}"><div class="reh-h">${icon("music")}<b>${rehs.length === 1 ? "Ensaio" : "Ensaios"}</b>${next ? `<span class="reh-when">${dayWord(next.starts_at)}</span>` : ""}</div>
       ${rehs.map((r) => { const past = new Date(r.starts_at).getTime() < now - 3600e3; return `<div class="reh-i${past ? " past" : ""}${r === next ? " next" : ""}"><span class="reh-time">${fTime(r.starts_at)}</span><span class="grow"><b>${esc(cap(fDow(r.starts_at)).replace(/\.$/, ""))}, ${fDate(r.starts_at)}</b>${r.notes ? `<small>${esc(r.notes)}</small>` : ""}</span>${past ? `<span class="chip">Já passou</span>` : r === next ? "" : `<span class="reh-rel">${dayWord(r.starts_at)}</span>`}</div>`; }).join("")}
@@ -882,7 +882,7 @@ async function detail(el, id, tab = "det") {
       : `${changed ? `<b>O repertório mudou depois do envio à Multimídia.</b>` : "Este repertório ainda não foi enviado à Multimídia."}<div class="mt"><button class="btn primary sm" id="mmsend">${icon("share")} ${s.mm_sent_at ? "Reenviar à Multimídia" : "Enviar à Multimídia"}</button></div>`}</div>`;
   };
   const panes = {
-    det: () => `${rehCard()}<div class="list">
+    det: () => `${s.notes ? `<div class="notecard" role="note"><div class="nt">${icon("info")}<b>Observações</b></div><p>${linkify(s.notes)}</p></div>` : ""}${rehCard()}<div class="list">
         ${row("clock", "Horário", `${fTime(s.starts_at)}${s.ends_at ? "–" + fTime(s.ends_at) : ""}`)}
         ${s.location ? row("pin", "Local", esc(s.location)) : ""}
         ${askConf && s.status === "published" ? row("check", "Confirmados", `${seenN} de ${uniq.length}`, "par") : ""}
@@ -890,7 +890,6 @@ async function detail(el, id, tab = "det") {
         ${showCues ? row("list", "Roteiro", `${cues.length} ${cues.length === 1 ? "item" : "itens"}`, "rot") : ""}${row("users", "Participantes", String(uniq.length), "par")}</div>
       ${letrasTeamOf() ? row("download", "Pacote do culto", "Letras e slides", "pkg") : ""}
       ${unseen ? `<button class="btn primary block mt" id="seen">${icon("eye")} Tomei conhecimento da escala</button>` : mine.length && askConf ? `<p class="small ok row gap-s mt">${icon("check")} Você confirmou que viu esta escala.</p>` : ""}
-      ${s.notes ? `<div class="sec">${icon("edit")}<h2>Observações</h2></div><div class="card"><p style="margin:0">${linkify(s.notes)}</p></div>` : ""}
       ${(s.palettes || []).length ? `<div class="sec">${icon("shirt")}<h2>Vestimentas</h2></div><div class="card">${s.palettes.map((p) => `<div class="palview">${p.desc ? `<b class="small">${esc(p.desc)}</b>` : ""}<div class="pcolors">${(p.colors || []).map((c) => `<span class="pcol big" style="background:${attr(c)}" title="${attr(c)}"></span>`).join("")}</div></div>`).join("")}</div>` : ""}`,
     mus: () => `${mmBox()}${playAll()}<div class="list">${songs.length ? songs.map((x, i) => {
       const live = x.songs && x.songs.status !== "removed";
