@@ -1,0 +1,47 @@
+# Liga ou desliga um produto da família Somos (In Play, InSound...) para uma igreja. Só mexe na tabela org_products do SOMOS.
+# Rode pela aba Actions -> "Produto da igreja" -> Run workflow (funciona pelo celular).
+name: Produto da igreja
+on:
+  workflow_dispatch:
+    inputs:
+      igreja:
+        description: "Nome exato da igreja (organização)"
+        default: "Nova Vida da Tijuca"
+      produto:
+        description: "Produto (ex.: inplay)"
+        default: "inplay"
+      acao:
+        description: "ativar, teste (trial) ou cancelar"
+        default: "ativar"
+jobs:
+  produto:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      NEW_DB_URL: ${{ secrets.NEW_DB_URL }}
+      IGREJA: ${{ inputs.igreja }}
+      PRODUTO: ${{ inputs.produto }}
+      ACAO: ${{ inputs.acao }}
+    steps:
+      - name: Instalar cliente do Postgres 17
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+      - name: Aplicar
+        run: |
+          set -e
+          case "$ACAO" in ativar) st=active;; teste) st=trial;; cancelar) st=canceled;; *) echo "ação inválida"; exit 1;; esac
+          case "$PRODUTO" in *[!a-z0-9_-]*|"") echo "produto inválido"; exit 1;; esac
+          psql "$NEW_DB_URL" -v ON_ERROR_STOP=1 -v igreja="$IGREJA" -v produto="$PRODUTO" -v st="$st" <<'SQL'
+          select count(*) as igrejas_com_esse_nome from organizations where name = :'igreja' \gset
+          \if :igrejas_com_esse_nome = 1
+            insert into org_products (org_id, product, status)
+              select id, :'produto', :'st' from organizations where name = :'igreja'
+              on conflict (org_id, product) do update set status = excluded.status;
+          \else
+            \echo Igreja não encontrada (ou nome repetido):
+            \echo :igrejas_com_esse_nome
+            \quit 1
+          \endif
+          select o.name, p.product, p.status, p.valid_until from org_products p join organizations o on o.id = p.org_id order by o.name, p.product;
+          SQL

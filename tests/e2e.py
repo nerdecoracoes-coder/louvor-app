@@ -807,6 +807,17 @@ with sync_playwright() as pw:
     assert pq(f"select church_event_id from schedules where id = '{usid}'")[0] == uev
     subprocess.run(["psql", "-q", "-c", f"delete from schedules where id = '{usid}'; delete from church_events where id = '{uev}'"], env=envp, check=True)
     ok("escala no mesmo dia e horário do pedido: o app oferece unificar e liga a escala ao evento")
+    # In Play: o bloco só aparece com o produto ligado para a igreja; líder vê o código, redefine e vê quem está vinculado
+    bruno.goto(f"{BASE}/#/times/{louvor_id}/config"); expect(bruno.locator("#f")).to_be_visible(timeout=10000); bruno.wait_for_timeout(800)
+    assert bruno.locator(".inplaycard").count() == 0, "bloco In Play apareceu sem o produto ligado"
+    subprocess.run(["psql", "-q", "-c", f"insert into org_products (org_id, product) select org_id, 'inplay' from teams where id = '{louvor_id}'"], env=envp, check=True)
+    bruno.goto(f"{BASE}/#/times/{louvor_id}/config"); bruno.reload(); expect(bruno.locator(".ipcode")).to_be_visible(timeout=10000)
+    cod1 = bruno.locator(".ipcode").inner_text(); assert len(cod1) == 9 and cod1[4] == "-"
+    bruno.locator("#iprot").click(); bruno.locator("[data-ok]").click()
+    expect(bruno.locator(".ipcode")).not_to_have_text(cod1, timeout=10000)
+    expect(bruno.locator(".inplaycard")).to_contain_text("Ninguém vinculado ainda")
+    subprocess.run(["psql", "-q", "-c", f"delete from org_products where product = 'inplay' and org_id = (select org_id from teams where id = '{louvor_id}')"], env=envp, check=True)
+    ok("In Play: bloco do código só com o produto ligado; líder vê, redefine e vê os vinculados")
     ana.goto(f"{BASE}/#/agenda"); expect(ana.locator(".cal")).to_be_visible(timeout=10000); ana.locator("#modebtn").click(); expect(ana.locator(".cal")).to_have_count(0)
     expect(ana.locator(".evt", has_text="Culto de celebração").first).to_be_visible(); ana.locator("#modebtn").click()
     ok("agenda da igreja em calendário e em lista")
