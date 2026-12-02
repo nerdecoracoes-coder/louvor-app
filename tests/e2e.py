@@ -1063,7 +1063,7 @@ with sync_playwright() as pw:
     shot(bruno, "25-time")
     bruno.goto(f"{BASE}/#/times/{louvor_id}/funcoes")
     expect(bruno.locator(".pagehead h1")).to_have_text("Funções", timeout=10000); expect(bruno.locator(".list")).to_contain_text("Vocal feminino")
-    bruno.goto(f"{BASE}/#/times/{louvor_id}/equipes")
+    bruno.goto(f"{BASE}/#/times/{louvor_id}/equipes"); expect(bruno.locator("#view[data-route$='/equipes']")).to_be_visible(timeout=10000)
     bruno.locator("#new").click(); bruno.fill(".sheet input[name=name]", "Banda A")
     bruno.locator(".sheet [data-u]").first.click(); bruno.locator(".sheet #save").click()
     expect(bruno.locator(".list .li", has_text="Banda A")).to_be_visible(timeout=10000)
@@ -1696,6 +1696,24 @@ with sync_playwright() as pw:
                 print("overflow", n, route, ow, bad)
             assert ow <= 1, (n, route, ow)
     ok("sem rolagem horizontal nas telas principais (390 px)")
+    # títulos de página nunca ficam por cima dos botões (celular estreito, 360 px)
+    ROTAS = "/ /acolhimento /agenda /ajuda /aniversariantes /atualizacoes-cadastrais /avisos /bloqueios /busca /calendario /carteira /celulas /chamados /chat /comunicacao /conteudos /cuidado /cuidado-gestao /decisao /destaques /disponibilidade /escalas /escalas/anteriores /eventos /financeiro /gestao-eventos /gestao-jornadas /igreja /instituicao /integracoes /intercessao /jornadas /meu-cadastro /meus-ingressos /minhas-escalas /musicas /musicas/tocadas /notificacoes /notificacoes/preferencias /novos-convertidos /org /panorama /pedidos /perfil /pessoas /planos /pregacoes /programacoes /relatorios-pessoas /segmentacao /times".split()
+    vp0 = ana.viewport_size; ana.set_viewport_size({"width": 360, "height": 740})
+    JS = """() => { const out = []; for (const h of document.querySelectorAll('.pagehead')) { const k = [...h.children].filter(c => c.getBoundingClientRect().width > 0); for (let i = 0; i < k.length; i++) for (let j = i + 1; j < k.length; j++) { const a = k[i].getBoundingClientRect(), b = k[j].getBoundingClientRect(); const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left), oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top); if (ox > 2 && oy > 2) out.push((k[i].className || k[i].tagName) + ' x ' + (k[j].className || k[j].tagName)); } } for (const h1 of document.querySelectorAll('.pagehead h1')) if (h1.scrollWidth > h1.clientWidth + 1) out.push('texto do título maior que a caixa: ' + h1.textContent.trim().slice(0, 30)); return out; }"""
+    n_err = len(errors)
+    # prova de que a verificação enxerga o problema: com o estilo antigo, o título da tela de notificações sobrepõe os botões
+    ana.goto(BASE + "/#/notificacoes"); ana.wait_for_timeout(600)
+    tag_ = ana.add_style_tag(content=".pagehead{flex-wrap:nowrap!important}.pagehead h1{min-width:0!important;flex:1!important;font-size:34px!important}")
+    assert ana.evaluate(JS), "a verificação de sobreposição não detectou o estilo antigo"
+    tag_.evaluate("e => e.remove()")
+    sobra = []
+    for r_ in ROTAS:
+        ana.goto(BASE + "/#" + r_); ana.wait_for_timeout(600)
+        o_ = ana.evaluate(JS)
+        if o_: sobra.append((r_, o_[:3]))
+    ana.set_viewport_size(vp0); errors[n_err:] = [e for e in errors[n_err:] if "400" not in e]   # telas sem permissão para a Ana respondem 400, esperado
+    assert not sobra, f"título por cima de botões: {sobra}"
+    ok("títulos de página não ficam por cima dos botões (360 px)")
     br.close()
 
 print(f"\n{len(results)} verificações aprovadas")
