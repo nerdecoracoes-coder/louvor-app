@@ -296,6 +296,15 @@ export function empty(iconName, title, text = "", action = "") {
 // botões extras do cabeçalho de cada página (ex.: a lupa em Músicas), colocados antes do "+"
 export function headerActions(html) { const el = document.getElementById("hdr-actions"); if (el) el.innerHTML = html; return el; }
 export const spinner = () => `<div class="spin" role="status" aria-label="Carregando"></div>`;
+// Sem piscada: dentro das telas, "carregando" não apaga o que já está na tela; o conteúdo antigo fica até o novo chegar.
+// (a tela nova, ainda vazia, continua mostrando o "carregando" normalmente)
+{
+  const d = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML"), SP = spinner();
+  if (d?.set) Object.defineProperty(Element.prototype, "innerHTML", { ...d, set(v) {
+    if (v === SP && this.childElementCount && !(this.childElementCount === 1 && this.firstElementChild.classList.contains("spin")) && this.closest?.("main.view")) return;
+    d.set.call(this, v);
+  } });
+}
 
 export function toast(msg, kind = "") {
   const t = document.createElement("div");

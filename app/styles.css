@@ -127,8 +127,7 @@ p { margin: 0; }
 }
 
 /* ------------------------------------------------------------- títulos */
-.view { animation: enter .35s var(--ease) both; }
-@keyframes enter { from { opacity: 0; } }
+.view { animation: none; }   /* troca de tela instantânea, sem esmaecer a partir do preto */
 .pagehead { display: flex; align-items: center; gap: 12px; margin: 8px 0 18px; }
 .pagehead h1 { font: 700 32px/1.1 var(--serif); letter-spacing: -.03em; flex: 1; min-width: 0; }
 .pagehead .small { font-size: 14px; }
