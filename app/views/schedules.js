@@ -981,22 +981,26 @@ async function calendar(el, scope) {
     if (scope.startsWith("time:")) q = q.eq("team_id", scope.slice(5));
     return must(q);
   }
-  async function draw() {
-    el.innerHTML = spinner();
-    const evs = (await load()).sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+  // memória do que já foi buscado: trocar de dia no mesmo mês não busca nada de novo e não apaga a tela
+  const memo = new Map();
+  const once = (k, fn) => { if (!memo.has(k)) memo.set(k, fn()); return memo.get(k); };
+  async function draw(keep = false) {
+    if (!keep) memo.clear();
+    if (!el.querySelector(".cal, .calhead, .empty")) el.innerHTML = spinner();   // só na primeira vez; depois a tela antiga fica até a nova chegar
+    const evs = (await once("load", load)).sort((a, b) => a.starts_at.localeCompare(b.starts_at));
     let extra = { who: new Map(), songs: new Map() };
-    if (mode === "timeline" && evs.length) extra = await loadExtra(evs.map((e) => e.id));
+    if (mode === "timeline" && evs.length) extra = await once("extra", () => loadExtra(evs.map((e) => e.id)));
     const first = new Date(month); const last = new Date(month.getFullYear(), month.getMonth() + 1, 0);
     const today = ymd(new Date());
     // eventos da igreja em que este time está de serviço: vermelho até existir a escala, depois azul
     const tid = scope.startsWith("time:") ? scope.slice(5) : null;
-    const cev = tid ? await churchEventsOf(tid, first, last) : [];
+    const cev = tid ? await once("cev", () => churchEventsOf(tid, first, last)) : [];
     // situação de cada escala do time: verde = publicada e completa; amarelo = existe, mas falta algo (ou ainda é rascunho)
     // completa = ao menos uma pessoa em cada função do palco do time (ou ao menos uma pessoa, se o palco não foi montado) + repertório, nos times que usam repertório
     const sts = new Map(), started = new Set();
     if (tid && evs.length) {
       const ids = evs.map((e) => e.id);
-      const [as, ss, stg] = await Promise.all([sb.from("schedule_assignments").select("schedule_id,role_id").in("schedule_id", ids), sb.from("schedule_songs").select("schedule_id").in("schedule_id", ids), loadStage(tid)]);
+      const [as, ss, stg] = await once("stat", () => Promise.all([sb.from("schedule_assignments").select("schedule_id,role_id").in("schedule_id", ids), sb.from("schedule_songs").select("schedule_id").in("schedule_id", ids), loadStage(tid)]));
       const need = [...new Set((stg.slots || []).map((x) => x.role_id).filter(Boolean))], needSongs = teamHasRepertoire(state.orgTeams.find((t) => t.id === tid));
       for (const e of evs) {
         const mine = (as.data || []).filter((a) => a.schedule_id === e.id), roles = new Set(mine.map((a) => a.role_id)), hasSongs = (ss.data || []).some((x) => x.schedule_id === e.id);
@@ -1030,7 +1034,7 @@ async function calendar(el, scope) {
     }
     const unifyIds = new Set(pendDay.filter((c) => c.unify).map((c) => c.unify.id));
     const dayEvs = evs.filter((e) => ymd(e.starts_at) === selDay && !unifyIds.has(e.id));
-    if (mode !== "timeline" && dayEvs.length) await enrichSchedules(dayEvs);
+    if (mode !== "timeline" && dayEvs.length) await once("enr" + selDay, () => enrichSchedules(dayEvs));
     const myTeamIds = new Set(state.myTeams.map((t) => t.id));
     const teamChips = (isAdmin() ? allTeams : allTeams.filter((t) => myTeamIds.has(t.id)));
     el.innerHTML = `<div class="pagehead">${inTeam ? "" : `<a class="back" href="#/">${icon("chevronLeft")}</a>`}<h1>${inTeam ? "Escalas" : scope === "meu" ? "Minhas escalas" : "Calendário"}</h1><button class="iconbtn" id="modebtn" aria-label="${mode === "timeline" ? "Ver em calendário" : "Ver em linha do tempo"}" title="${mode === "timeline" ? "Modo calendário" : "Modo linha do tempo"}">${icon(mode === "timeline" ? "calendar" : "list")}</button>${inTeam && !picking && canManageTeam(scope.slice(5)) ? `<a class="iconbtn add" id="addsched" href="#/escala/nova/${scope.slice(5)}?data=${selDay}" aria-label="Nova escala em ${fDate(selDay + "T12:00:00")}">${icon("plus")}</a>` : ""}</div>
@@ -1101,7 +1105,7 @@ async function calendar(el, scope) {
   }, true);
   el.addEventListener("click", (e) => {
     const m = e.target.closest("[data-m]"); if (m) { month.setMonth(month.getMonth() + Number(m.dataset.m)); selDay = ymd(month); return draw(); }
-    const d = e.target.closest("[data-day]"); if (d) { selDay = d.dataset.day; draw(); }
+    const d = e.target.closest("[data-day]"); if (d) { selDay = d.dataset.day; draw(true); }
     const un = e.target.closest("[data-unify]");
     if (un) { const [sid, cid] = un.dataset.unify.split(":"); busy(un); sb.from("schedules").update({ church_event_id: cid }).eq("id", sid).then((r) => { if (r.error) { busy(un, false); return toast(errMsg(r.error), "err"); } toast("Escala unificada com o pedido da igreja."); draw(); }); return; }
     if (e.target.closest("#modebtn")) { mode = mode === "timeline" ? "calendar" : "timeline"; try { localStorage.setItem(MODE_KEY, mode); } catch {} draw(); }
