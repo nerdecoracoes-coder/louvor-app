@@ -983,20 +983,22 @@ async function calendar(el, scope) {
     // eventos da igreja em que este time está de serviço: vermelho até existir a escala, depois azul
     const tid = scope.startsWith("time:") ? scope.slice(5) : null;
     const cev = tid ? await churchEventsOf(tid, first, last) : [];
-    for (const c of cev) c.done = evs.some((s) => s.team_id === tid && (s.church_event_id === c.id || ymd(s.starts_at) === ymd(c.starts_at)));
     // situação de cada escala do time: verde = publicada e completa; amarelo = existe, mas falta algo (ou ainda é rascunho)
     // completa = ao menos uma pessoa em cada função do palco do time (ou ao menos uma pessoa, se o palco não foi montado) + repertório, nos times que usam repertório
-    const sts = new Map();
+    const sts = new Map(), started = new Set();
     if (tid && evs.length) {
       const ids = evs.map((e) => e.id);
       const [as, ss, stg] = await Promise.all([sb.from("schedule_assignments").select("schedule_id,role_id").in("schedule_id", ids), sb.from("schedule_songs").select("schedule_id").in("schedule_id", ids), loadStage(tid)]);
       const need = [...new Set((stg.slots || []).map((x) => x.role_id).filter(Boolean))], needSongs = teamHasRepertoire(state.orgTeams.find((t) => t.id === tid));
       for (const e of evs) {
-        const mine = (as.data || []).filter((a) => a.schedule_id === e.id), roles = new Set(mine.map((a) => a.role_id));
-        const people_ok = mine.length > 0 && need.every((r) => roles.has(r)), songs_ok = !needSongs || (ss.data || []).some((x) => x.schedule_id === e.id);
+        const mine = (as.data || []).filter((a) => a.schedule_id === e.id), roles = new Set(mine.map((a) => a.role_id)), hasSongs = (ss.data || []).some((x) => x.schedule_id === e.id);
+        if (mine.length || hasSongs) started.add(e.id);   // escala vazia (ninguém escalado, sem músicas) ainda não começou a ser montada
+        const people_ok = mine.length > 0 && need.every((r) => roles.has(r)), songs_ok = !needSongs || hasSongs;
         sts.set(e.id, e.status === "published" && people_ok && songs_ok ? "ok" : "warn");
       }
     }
+    // pedido da agenda só é atendido quando a escala do dia já foi começada
+    for (const c of cev) c.done = evs.some((s) => started.has(s.id) && s.team_id === tid && (s.church_event_id === c.id || ymd(s.starts_at) === ymd(c.starts_at)));
     // vermelho (só para quem lidera o time): evento da agenda pedido ao time e ainda sem escala
     const dayState = (key) => {
       if (!tid) return "";
