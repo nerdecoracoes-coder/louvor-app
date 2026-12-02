@@ -7,6 +7,7 @@ import { menuShow } from "../core.js";
 import { hasTutorials } from "./ajuda.js";
 import { discoverSection, wireImages } from "../lib/cards.js";
 import { churchShortcuts } from "../lib/shortcuts.js";
+import { newRepeat, repeatFields, repeatEvent, datesOf, syncUntil } from "../lib/repeat-ui.js";
 
 export function register(route) {
   route("/igreja", (p, el, a) => churchHome(el, a));
@@ -58,30 +59,43 @@ async function openEvent(e, ppl, again) {
 async function eventForm(again, ev = null, picked = [], day = null) {
   const teams = await sb.from("teams").select("id,name").eq("org_id", state.org.id).order("name").then((r) => (r.error ? [] : r.data || []));
   const sel = new Set(picked);
+  const rep = newRepeat(), repBox = () => s.el.querySelector("#repbox"), curDate = () => s.el.querySelector("[name=date]").value || ymd(new Date());
   const s = sheet(`<h3>${ev ? "Editar evento" : "Novo evento da igreja"}</h3><form id="ef">
     <label class="field"><span>Nome *</span><input name="title" required maxlength="120" placeholder="Ex.: Culto dos jovens" value="${attr(ev?.title || "")}"></label>
     <label class="field"><span>Tipo *</span><select name="kind" required><option value="">Escolha…</option>${Object.entries(EVENT_KINDS).map(([k, v]) => `<option value="${k}" ${ev?.kind === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
     <div class="dt3"><fieldset class="of"><legend>Data *</legend><input type="date" name="date" required value="${ev ? ymd(ev.starts_at) : day || ymd(new Date())}"></fieldset>
       <fieldset class="of"><legend>Início *</legend><input type="time" name="start" required value="${ev ? fTime(ev.starts_at) : "19:00"}"></fieldset>
       <fieldset class="of"><legend>Fim</legend><input type="time" name="end" value="${ev?.ends_at ? fTime(ev.ends_at) : ""}"></fieldset></div>
+    <div id="repbox">${repeatFields(rep, ev ? ymd(ev.starts_at) : day || ymd(new Date()), "eventos", ev ? "A primeira é este evento; os demais são cópias dele" : "Todos com o mesmo nome, horário e local")}</div>
     <label class="field"><span>Local</span><input name="location" maxlength="160" placeholder="Ex.: Templo principal" value="${attr(ev?.location || "")}"></label>
     <label class="field"><span>Detalhes</span><textarea name="description" maxlength="1000">${esc(ev?.description || "")}</textarea></label>
     ${teams.length ? `<div class="field"><span>Ministérios de serviço</span><p class="small muted">Os líderes dos ministérios marcados recebem o aviso para criar a escala deste evento, e são lembrados todos os dias na última semana até criarem.</p>
       <div class="list">${teams.map((t) => `<label class="li"><input type="checkbox" data-team="${t.id}" ${sel.has(t.id) ? "checked" : ""}><span class="grow"><span class="t">${esc(t.name)}</span></span></label>`).join("")}</div></div>` : ""}
     <button class="btn primary block" id="esave">${ev ? "Salvar alterações" : "Salvar evento"}</button></form>`);
+  const redraw = () => { const d = curDate(); repBox().innerHTML = repeatFields(rep, d, "eventos", ev ? "A primeira é este evento; os demais são cópias dele" : "Todos com o mesmo nome, horário e local"); };
+  s.el.querySelector("#ef").addEventListener("change", (e3) => {
+    if (e3.target.name === "date") { syncUntil(rep, curDate()); redraw(); return; }
+    if (repeatEvent(e3, rep, curDate())) redraw();
+  });
+  s.el.querySelector("#ef").addEventListener("click", (e3) => { if (e3.target.closest("[data-rdow]") && repeatEvent(e3, rep, curDate())) redraw(); });
   s.el.querySelector("#ef").onsubmit = async (e2) => {
     e2.preventDefault(); const f = Object.fromEntries(new FormData(e2.target)); const b = s.el.querySelector("#esave"); busy(b);
     try {
-      const row = { title: f.title.trim(), kind: f.kind || null, description: f.description.trim() || null, location: f.location.trim() || null,
-        starts_at: fromLocal(f.date, f.start), ends_at: f.end ? fromLocal(f.date, f.end) : null };
-      let id = ev?.id;
-      if (id) await must(sb.from("church_events").update(row).eq("id", id));
-      else id = (await must(sb.from("church_events").insert({ ...row, org_id: state.org.id, created_by: state.user.id }).select("id").single())).id;
+      const dates = datesOf(rep, f.date);
+      if (dates.length > 1 && !(await confirmDialog(ev ? `Salvar este evento e criar ${dates.length - 1} cópia(s), até ${fDate(dates[dates.length - 1] + "T12:00:00")}?` : `Criar ${dates.length} eventos, de ${fDate(dates[0] + "T12:00:00")} a ${fDate(dates[dates.length - 1] + "T12:00:00")}?`, "Criar"))) { busy(b, false); return; }
       const now = new Set([...s.el.querySelectorAll("[data-team]")].filter((c) => c.checked).map((c) => c.dataset.team));
       const add = [...now].filter((t) => !sel.has(t)), del = [...sel].filter((t) => !now.has(t));
-      if (del.length) await must(sb.from("church_event_teams").delete().eq("event_id", id).in("team_id", del));
-      if (add.length) await must(sb.from("church_event_teams").insert(add.map((t) => ({ event_id: id, team_id: t, org_id: state.org.id }))));
-      s.close(); toast(add.length ? `Evento salvo. ${add.length === 1 ? "O líder foi avisado" : "Os líderes foram avisados"}.` : ev ? "Evento atualizado" : "Evento na agenda"); again();
+      for (const [di, date] of dates.entries()) {
+        const st = fromLocal(date, f.start), en = f.end ? fromLocal(date, f.end) : null;
+        const row = { title: f.title.trim(), kind: f.kind || null, description: f.description.trim() || null, location: f.location.trim() || null,
+          starts_at: st, ends_at: en && en > st ? en : null };
+        let id = ev && di === 0 ? ev.id : null;
+        if (id) await must(sb.from("church_events").update(row).eq("id", id));
+        else id = (await must(sb.from("church_events").insert({ ...row, org_id: state.org.id, created_by: state.user.id }).select("id").single())).id;
+        if (ev && di === 0) { if (del.length) await must(sb.from("church_event_teams").delete().eq("event_id", id).in("team_id", del)); if (add.length) await must(sb.from("church_event_teams").insert(add.map((t) => ({ event_id: id, team_id: t, org_id: state.org.id })))); }
+        else if (now.size) await must(sb.from("church_event_teams").insert([...now].map((t) => ({ event_id: id, team_id: t, org_id: state.org.id }))));
+      }
+      s.close(); toast(dates.length > 1 ? `${dates.length} eventos na agenda` : add.length ? `Evento salvo. ${add.length === 1 ? "O líder foi avisado" : "Os líderes foram avisados"}.` : ev ? "Evento atualizado" : "Evento na agenda"); again();
     } catch (err) { toast(errMsg(err), "err"); busy(b, false); }
   };
 }

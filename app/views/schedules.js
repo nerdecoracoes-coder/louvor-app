@@ -1,6 +1,7 @@
 // Escalas: criação/edição com sugestão automática, detalhe e calendários (geral, do time e pessoal).
 import { parseKey, SHARP_NAMES } from "../lib/keys.js";
-import { MAX_REPEAT, addDays, repeatDates, repeatUntilDefault, repeatLabel } from "../lib/repeat.js";
+import { addDays } from "../lib/repeat.js";
+import { newRepeat, repeatFields, repeatEvent, datesOf, syncUntil } from "../lib/repeat-ui.js";
 import { sb, state, must, esc, attr, icon, avatar, teamBadge, people, personName, isAdmin, canManageTeam, isStaff, sheet, toast, errMsg, busy, on, go,
   empty, spinner, fDate, fDateLong, fTime, fDow, fDay, fMon, ymd, fromLocal, confirmDialog, roleIcon, linkify, fDur, fMonthYear, cap, teamHasRepertoire, teamHas } from "../core.js";
 import { schedRow, enrichSchedules } from "./home.js";
@@ -118,7 +119,7 @@ async function editor(el, scheduleId, teamId) {
     picks: new Map(), slots: new Map(), songs: songsSel,
     tab: ["detalhes", "participantes", "musicas", "roteiro"].includes(/[?&]aba=(\w+)/.exec(location.hash)?.[1]) ? /[?&]aba=(\w+)/.exec(location.hash)[1] : "detalhes", publish: sched ? sched.status === "published" : true,
     rehs: [],
-    ask: sched?.ask_confirmation !== false, palettes: (sched?.palettes || []).map((x) => ({ desc: x.desc || "", colors: [...(x.colors || [])] })), view: "main", repeat: "none", until: "",
+    ask: sched?.ask_confirmation !== false, palettes: (sched?.palettes || []).map((x) => ({ desc: x.desc || "", colors: [...(x.colors || [])] })), view: "main", rep: newRepeat(),
   };
   // "pedir confirmação" e "paleta de cores" dependem de colunas novas; sem elas (SQL ainda não aplicado) as opções ficam escondidas
   const hasExt = !(await sb.from("schedules").select("ask_confirmation,palettes").limit(1)).error;
@@ -193,7 +194,6 @@ async function editor(el, scheduleId, teamId) {
     return w;
   };
 
-  const repeats = () => [["none", "Não se repete"], ["weekly", repeatLabel("weekly", f.date)], ["biweekly", repeatLabel("biweekly", f.date)], ["monthly", repeatLabel("monthly", f.date)]];
     const switchRow = (name, on_, title, sub, ic) => `<label class="switchrow">${icon(ic)}<span class="grow"><b>${title}</b><small>${sub}</small></span><span class="switch"><input type="checkbox" name="${name}" ${on_ ? "checked" : ""}><i></i></span></label>`;
 
   const sw = (c) => `<span class="pcol" style="background:${attr(c)}" title="${attr(c)}"></span>`;
@@ -234,10 +234,7 @@ async function editor(el, scheduleId, teamId) {
       <div class="dt3"><fieldset class="of"><legend>Data *</legend><input type="date" name="date" required value="${f.date}"></fieldset>
         <fieldset class="of"><legend>Início *</legend><input type="time" name="time" required value="${f.time}"></fieldset>
         <fieldset class="of"><legend>Término</legend><input type="time" name="end" value="${f.end}"></fieldset></div>
-      ${scheduleId ? "" : `<div class="two"><fieldset class="of"><legend>Repetir</legend><select name="repeat">${repeats().map(([k, l]) => `<option value="${k}" ${f.repeat === k ? "selected" : ""}>${l}</option>`).join("")}</select></fieldset>
-        ${f.repeat !== "none" ? `<fieldset class="of"><legend>Até</legend><input type="date" name="until" value="${f.until}" min="${f.date}"></fieldset>` : ""}</div>
-        ${f.repeat !== "none" ? (() => { const ds = repeatDates(f.date, f.repeat, f.until && f.until >= f.date ? f.until : f.date); const sh = (d) => fDate(d + "T12:00:00").slice(0, 5);
-          return `<p class="tiny muted" style="margin:-4px 0 12px">${icon("calendar")} ${ds.length > 1 ? `Cria ${ds.length} escalas: ${ds.slice(0, 6).map(sh).join(", ")}${ds.length > 6 ? ` … ${sh(ds[ds.length - 1])}` : ""}.` : "Escolha uma data em “Até” depois da primeira."} Cada uma com os mesmos participantes e músicas (no máximo ${MAX_REPEAT}).</p>`; })() : ""}`}
+      ${repeatFields(f.rep, f.date, "escalas", scheduleId ? "A primeira é esta escala; as demais são cópias dela, com os mesmos participantes e músicas" : "Cada uma com os mesmos participantes e músicas")}
       ${hasReh ? `<div class="sec"><h3>Ensaios</h3></div>
         ${f.rehs.length ? f.rehs.map((r, i) => `<div class="reh-edit" data-reh="${i}"><div class="dt2"><fieldset class="of"><legend>Data</legend><input type="date" data-rf="date" value="${r.date}"></fieldset>
           <fieldset class="of"><legend>Hora</legend><input type="time" data-rf="time" value="${r.time}"></fieldset></div>
@@ -454,12 +451,11 @@ async function editor(el, scheduleId, teamId) {
   }
   draw();
 
-  const readForm = () => { const form = el.querySelector("#f"); if (!form) return; const d = Object.fromEntries(new FormData(form)); Object.assign(f, { title: d.title ?? f.title, date: d.date ?? f.date, time: d.time ?? f.time, end: d.end ?? f.end, location: d.location ?? f.location, notes: d.notes ?? f.notes, publish: d.publish === "on", repeat: d.repeat ?? f.repeat, until: d.until ?? f.until }); if (hasExt) f.ask = d.ask === "on"; if (d.team) f.team = d.team; };
+  const readForm = () => { const form = el.querySelector("#f"); if (!form) return; const d = Object.fromEntries(new FormData(form)); Object.assign(f, { title: d.title ?? f.title, date: d.date ?? f.date, time: d.time ?? f.time, end: d.end ?? f.end, location: d.location ?? f.location, notes: d.notes ?? f.notes, publish: d.publish === "on" }); if (hasExt) f.ask = d.ask === "on"; if (d.team) f.team = d.team; };
   el.addEventListener("change", async (e) => {
     if (e.target.name === "team") { readForm(); f.picks.clear(); f.slots.clear(); f.preset = null; if (!teamHasRepertoire(teams.find((t) => t.id === e.target.value))) f.songs = []; await loadTeam(); await loadCandidates(); await loadStageData(); draw(); return; }
-    if (["date", "time", "end"].includes(e.target.name)) { readForm(); if (e.target.name === "date" && f.repeat !== "none" && !f.untilSet) f.until = repeatUntilDefault(f.date, f.repeat); await loadCandidates(); draw(); }
-    if (e.target.name === "repeat") { readForm(); f.untilSet = false; if (f.repeat !== "none") f.until = repeatUntilDefault(f.date, f.repeat); draw(); }
-    if (e.target.name === "until") { readForm(); f.untilSet = true; draw(); }
+    if (["date", "time", "end"].includes(e.target.name)) { readForm(); if (e.target.name === "date") syncUntil(f.rep, f.date); await loadCandidates(); draw(); }
+    if (["repeat", "until", "r_every", "r_unit"].includes(e.target.name)) { readForm(); if (repeatEvent(e, f.rep, f.date)) draw(); }
     if (["publish", "ask"].includes(e.target.name)) readForm();
     if (e.target.dataset.rf) { const r = f.rehs[Number(e.target.closest("[data-reh]").dataset.reh)]; if (r) r[e.target.dataset.rf] = e.target.value; }
     if (e.target.dataset.key !== undefined) f.songs[Number(e.target.dataset.key)].song_key = e.target.value.trim() || null;
@@ -467,6 +463,7 @@ async function editor(el, scheduleId, teamId) {
   el.addEventListener("input", (e) => { if (["title", "location", "notes"].includes(e.target.name)) readForm(); if (e.target.dataset.rf) { const r = f.rehs[Number(e.target.closest("[data-reh]").dataset.reh)]; if (r) r[e.target.dataset.rf] = e.target.value; } if (e.target.name === "notes") { autosize(e.target); const c = el.querySelector("#ncount"); if (c) c.textContent = `${e.target.value.length}/500`; } if (e.target.dataset.pdesc !== undefined) f.palettes[Number(e.target.dataset.pdesc)].desc = e.target.value; });
   el.addEventListener("click", async (e) => {
     if (e.target.closest("#dupbtn")) return duplicateSchedule(sched);
+    if (e.target.closest("[data-rdow]")) { readForm(); repeatEvent(e, f.rep, f.date); draw(); return; }
     const t = e.target.closest("button, .pcard.pslot, .slot[data-sid]"); if (!t) return;
     if (t.dataset.etab) { readForm(); if (cueMount) { cueList = cueMount.read(); cueMount = null; } f.tab = t.dataset.etab; return draw(); }
     if (t.dataset.keybtn !== undefined) return keySheet(Number(t.dataset.keybtn));
@@ -618,20 +615,23 @@ async function editor(el, scheduleId, teamId) {
       risk.forEach((r) => okElsewhere.add(r.user_id));
     }
     let dates = [f.date];
-    if (!scheduleId && f.repeat !== "none") {
-      dates = repeatDates(f.date, f.repeat, f.until && f.until >= f.date ? f.until : repeatUntilDefault(f.date, f.repeat));
-      if (dates.length > 1 && !(await confirmDialog(`Criar ${dates.length} escalas, de ${fDate(dates[0] + "T12:00:00")} a ${fDate(dates[dates.length - 1] + "T12:00:00")}?`, "Criar"))) return;
+    if (f.rep.repeat !== "none") {
+      dates = datesOf(f.rep, f.date);
+      const q = scheduleId ? `Salvar esta escala e criar ${dates.length - 1} cópia(s), até ${fDate(dates[dates.length - 1] + "T12:00:00")}?` : `Criar ${dates.length} escalas, de ${fDate(dates[0] + "T12:00:00")} a ${fDate(dates[dates.length - 1] + "T12:00:00")}?`;
+      if (dates.length > 1 && !(await confirmDialog(q, scheduleId ? "Salvar e criar" : "Criar"))) return;
     }
     // bloqueio total: confere todas as datas (inclusive repetições e mudança de data/horário) antes de gravar qualquer coisa
     {
-      const already = new Set(assigns.map((a) => a.user_id)), users = [...new Set([...f.picks.values()].flat())].filter((u) => !already.has(u));
+      const already = new Set(assigns.map((a) => a.user_id)), all = [...new Set([...f.picks.values()].flat())], users = all.filter((u) => !already.has(u));
       const blocked = new Map();
-      if (users.length) for (const date of dates) {
+      if (all.length) for (const date of dates) {
+        const users_ = scheduleId && date === dates[0] ? users : all;   // na edição, quem já estava na escala original não é rechecado; as cópias conferem todos
+        if (!users_.length) continue;
         const st = fromLocal(date, f.time); let en = f.end ? fromLocal(date, f.end) : null;
         if (en && en <= st) en = new Date(new Date(en).getTime() + 864e5).toISOString();
         const r = await sb.rpc("schedule_candidates", { p_team: f.team, p_starts: st, p_ends: en, p_exclude_schedule: scheduleId });
         if (r.error) continue;   // sem resposta: o servidor ainda recusa quem estiver bloqueado
-        for (const c of r.data || []) if (!c.available && users.includes(c.user_id)) { if (!blocked.has(c.user_id)) blocked.set(c.user_id, []); if (!blocked.get(c.user_id).includes(date)) blocked.get(c.user_id).push(date); }
+        for (const c of r.data || []) if (!c.available && users_.includes(c.user_id)) { if (!blocked.has(c.user_id)) blocked.set(c.user_id, []); if (!blocked.get(c.user_id).includes(date)) blocked.get(c.user_id).push(date); }
       }
       if (blocked.size) {
         const txt = [...blocked].map(([u, ds]) => `${personName(ppl, u)} (${ds.slice(0, 3).map((d) => fDate(d + "T12:00:00")).join(", ")}${ds.length > 3 ? "…" : ""})`).join("; ");
@@ -646,18 +646,19 @@ async function editor(el, scheduleId, teamId) {
       const want = [];
       for (const [rid, users] of f.picks) for (const u of users) want.push({ role_id: rid === "none" ? null : rid, user_id: u });
       const created = [];
-      for (const date of dates) {
+      for (const [di, date] of dates.entries()) {
+        const orig = scheduleId && di === 0 ? scheduleId : null;   // na edição, a 1ª data é a própria escala; as demais são cópias novas
         const starts_at = fromLocal(date, f.time);
         let ends_at = f.end ? fromLocal(date, f.end) : null;
         if (ends_at && ends_at <= starts_at) ends_at = new Date(new Date(ends_at).getTime() + 864e5).toISOString();
         const row = { org_id: state.org.id, team_id: f.team, title: f.title.trim(), event_type: f.type || null, starts_at, ends_at, location: f.location || null, notes: f.notes || null };
         if (churchEv && !scheduleId) row.church_event_id = churchEv.id;
         if (hasExt) { row.ask_confirmation = f.ask; row.palettes = f.palettes.filter((p) => p.colors.length).map((p) => ({ desc: p.desc.trim(), colors: p.colors })); }
-        let id = scheduleId;
+        let id = orig;
         // grava como rascunho primeiro e só publica no fim (as notificações saem com a escala completa)
         if (!id) id = (await must(sb.from("schedules").insert({ ...row, status: "draft", created_by: state.user.id }).select("id").single())).id;
         else await must(sb.from("schedules").update(row).eq("id", id));
-        const cur = scheduleId ? await must(sb.from("schedule_assignments").select("id,user_id,role_id").eq("schedule_id", id)) : [];
+        const cur = orig ? await must(sb.from("schedule_assignments").select("id,user_id,role_id").eq("schedule_id", id)) : [];
         const key = (a) => `${a.user_id}:${a.role_id}`;
         const wantKeys = new Set(want.map(key));
         const del = cur.filter((a) => !wantKeys.has(key(a)));
@@ -665,7 +666,7 @@ async function editor(el, scheduleId, teamId) {
         if (del.length) await must(sb.from("schedule_assignments").delete().in("id", del.map((d) => d.id)));
         if (add.length) await must(sb.from("schedule_assignments").insert(add.map((a) => ({ schedule_id: id, org_id: state.org.id, team_id: f.team, user_id: a.user_id, role_id: a.role_id,
           role_name: teamRoles.find((r) => r.id === a.role_id)?.name || null }))));
-        if (hasReh && date === dates[0]) { // ensaios só na primeira escala (as datas são absolutas)
+        if (hasReh && di === 0) { // ensaios só na primeira escala (as datas são absolutas)
           const rows = f.rehs.filter((r) => r.date);
           const keep = new Set(rows.map((r) => r.id).filter(Boolean));
           const gone = rehOrig.filter((x) => !keep.has(x));

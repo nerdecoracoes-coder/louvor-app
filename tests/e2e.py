@@ -754,6 +754,16 @@ with sync_playwright() as pw:
     ana.locator(".sheet label.li", has_text="Louvor Domingo").locator("input").check(); ana.locator("#esave").click()
     expect(ana.locator(".evt", has_text="Culto de celebração").first).to_be_visible(timeout=10000)
     ok("agenda da igreja: evento criado com tipo e ministério de serviço")
+    # agenda da igreja com repetição: culto semanal cria o mês inteiro de uma vez
+    ana.locator("#newev").click(); ana.fill(".sheet input[name=title]", "Culto de quinta (repete)"); ana.select_option(".sheet select[name=kind]", "culto")
+    d5 = time.strftime("%Y-%m-%d", time.localtime(time.time() + 40 * 86400)); d5e = time.strftime("%Y-%m-%d", time.localtime(time.time() + 61 * 86400))
+    ana.fill(".sheet input[name=date]", d5); ana.locator(".sheet input[name=date]").dispatch_event("change")
+    ana.select_option(".sheet select[name=repeat]", "weekly"); ana.fill(".sheet input[name=until]", d5e); ana.locator(".sheet input[name=until]").dispatch_event("change")
+    expect(ana.locator(".sheet #repbox")).to_contain_text("Cria 4 eventos"); ana.locator("#esave").click()
+    ana.locator(".sheet-wrap:not(.out) #ok, .sheet-wrap:not(.out) [data-ok]").first.click()
+    n = subprocess.run(["psql", "-At", "-c", "select count(*) from church_events where title = 'Culto de quinta (repete)'"], env=envp, capture_output=True, text=True, check=True).stdout.strip()
+    assert n == "4", n
+    ok("agenda da igreja: repetição semanal criou os 4 eventos de uma vez")
     bruno.goto(BASE + "/#/"); bruno.reload(); expect(bruno.locator(".pending", has_text="Culto de celebração")).to_be_visible(timeout=10000)
     bruno.locator(".pending .prow").first.click(); expect(bruno.locator("input[name=title]")).to_have_value("Culto de celebração", timeout=10000)
     ok("líder do ministério vê o aviso vermelho e abre a escala já com o evento")
@@ -874,6 +884,12 @@ with sync_playwright() as pw:
     assert bruno.locator("textarea[name=notes]").get_attribute("maxlength") == "500"
     expect(bruno.locator("select[name=repeat] option[value=weekly]")).to_have_text(re.compile(r"^Toda (domingo|segunda-feira|terça-feira|quarta-feira|quinta-feira|sexta-feira|sábado)$"))
     expect(bruno.locator("#f")).to_contain_text("Cria 3 escalas")   # d0, d0+7, d0+14 (até d1 = d0+14)
+    # repetição personalizada: a cada 2 dias (8 datas até d1) e semanal nos dias escolhidos; depois volta ao semanal
+    bruno.select_option("select[name=repeat]", "custom"); bruno.fill("input[name=r_every]", "2"); bruno.select_option("select[name=r_unit]", "day")
+    bruno.fill("input[name=until]", d1); bruno.locator("input[name=until]").dispatch_event("change")
+    expect(bruno.locator("#f")).to_contain_text("Cria 8 escalas"); ok("repetição personalizada nas escalas: a cada 2 dias")
+    bruno.select_option("select[name=repeat]", "weekly"); bruno.fill("input[name=until]", d1); bruno.locator("input[name=until]").dispatch_event("change")
+    expect(bruno.locator("#f")).to_contain_text("Cria 3 escalas")
     shot(bruno, "08b-escala-repetir")
     # a mesma pessoa em duas funções pede confirmação de quem escala
     bruno.locator("[data-etab=participantes]").click()

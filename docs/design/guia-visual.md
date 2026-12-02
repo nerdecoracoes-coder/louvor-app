@@ -43,3 +43,7 @@ Referência: `referencia-visual.jpg` (3 celulares: Testemunhos, Início, Edifica
 ## Demonstração (igreja fictícia)
 - Entrada: usuário `admin` + senha (padrão `admin123`) na tela de login. Só essa conta aceita usuário sem e-mail. Ela e o desenvolvedor têm o "Ver como…".
 - Interruptor (só desenvolvedor): Meu perfil → Demonstração (ligar, desligar, trocar senha). Roteiro e dados: `supabase/seed/demo-igreja.sql`, refeito pelo workflow "Montar igreja de demonstração".
+
+## Repetição (escalas e agenda da igreja)
+- Campo "Repetir" único em `app/lib/repeat-ui.js`, usado no editor de escalas (criar e editar) e no evento da igreja (criar e editar). Padrões: não repete, toda semana, a cada 2 semanas, todo mês (n-ésimo dia da semana) e **Personalizar…** (a cada N dias, semanas nos dias marcados, ou meses no mesmo dia). Sempre com "Até" e a prévia das datas; máximo de 60 por vez.
+- Ao editar, a primeira data é o próprio item e as demais são cópias novas.
