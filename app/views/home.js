@@ -155,7 +155,6 @@ async function homeView(_, el, alive) {
   ${quickRow([["megaphone","Avisos","#/avisos"],["calendar","Minhas escalas","#/calendario/meu"],["gift","Aniversários","#/aniversariantes"],["play","Tutoriais","#/ajuda"]])}
   ${noPhoto ? `<button class="photo-hint" id="addphoto">${icon("camera")}<span><b>Adicione sua foto</b><small>Ajuda a equipe a reconhecer você nas escalas e no chat.</small></span></button>` : ""}
 
-  <div id="pend"></div>
   <div class="sec"><h2>Minhas próximas escalas</h2><a href="#/calendario/meu">Ver mais ${icon("chevronRight")}</a></div>
   <div id="ups">${ups.length ? `<div class="scards">${ups.map((s) => schedCard(s, { ppl })).join("")}</div>` : empty("calendar", "Nenhuma escala por enquanto", "Quando um líder publicar uma escala com você, ela aparece aqui.")}</div>
 
@@ -181,7 +180,6 @@ async function homeView(_, el, alive) {
   };
   el.querySelector("#addphoto")?.addEventListener("click", pickPhoto);
   el.querySelector("#heroav").onclick = () => (noPhoto ? pickPhoto() : go("/perfil"));
-  pendingScalesCard().then((h) => { const b = el.querySelector("#pend"); if (b) b.innerHTML = h; }).catch(() => {});
   const car = el.querySelector("#notices");
   if (car) car.addEventListener("scroll", () => {
     const i = Math.round(car.scrollLeft / car.clientWidth);
@@ -289,7 +287,7 @@ async function teamHome(team, el, alive) {
     el.querySelectorAll("#ndots i").forEach((d, k) => d.classList.toggle("on", k === i));
   }, { passive: true });
   on(el, "click", "[data-notice]", (e, b) => openNotice(notices.find((n) => n.id === b.dataset.notice), ppl));
-  pendingScalesCard(team.id).then((h) => { const b = el.querySelector("#pend"); if (b) b.innerHTML = h; }).catch(() => {});
+  if (canManageTeam(team.id)) pendingScalesCard(team.id).then((h) => { const b = el.querySelector("#pend"); if (b) b.innerHTML = h; }).catch(() => {});
   teamExtras(team).then((h) => { const b = el.querySelector("#extras"); if (b) b.innerHTML = h; }).catch(() => {});
   if (team.team_type === "multimidia") receivedRepertoiresCard().then((h) => { const b = el.querySelector("#mmrep"); if (b) b.innerHTML = h; }).catch(() => {});
   if (teamHas(team, "pedidos")) openRequestsCard(team).then((h) => { const b = el.querySelector("#reqs"); if (b) b.innerHTML = h; }).catch(() => {});

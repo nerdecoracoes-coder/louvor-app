@@ -47,3 +47,8 @@ Referência: `referencia-visual.jpg` (3 celulares: Testemunhos, Início, Edifica
 ## Repetição (escalas e agenda da igreja)
 - Campo "Repetir" único em `app/lib/repeat-ui.js`, usado no editor de escalas (criar e editar) e no evento da igreja (criar e editar). Padrões: não repete, toda semana, a cada 2 semanas, todo mês (n-ésimo dia da semana) e **Personalizar…** (a cada N dias, semanas nos dias marcados, ou meses no mesmo dia). Sempre com "Até" e a prévia das datas; máximo de 60 por vez.
 - Ao editar, a primeira data é o próprio item e as demais são cópias novas.
+
+## Escalas: cartão, cores do calendário e "Copiar"
+- O cartão **"Escala solicitada"** (evento da agenda pedido a um time, ainda sem escala) aparece só no início do próprio time e só para quem lidera. A página da igreja é comum a todos e não mostra assuntos de time.
+- Calendário do time: **vermelho** = escala solicitada e não atendida (só líderes); **amarelo** = escala criada mas incompleta ou ainda rascunho; **verde** = publicada e completa. Completa = ao menos uma pessoa em cada função do palco do time (ou ao menos uma pessoa, se o palco não foi montado) + repertório nos times que usam repertório. Vale para todos do time (rascunhos só aparecem para quem lidera).
+- **Copiar** (no editor, criar ou editar): leva ao calendário do time (`?copiar=1`); o líder escolhe uma escala e marca o que copiar (tudo, participantes, repertório, roteiro); volta ao editor com o que já tinha digitado e o que foi copiado. O rascunho fica em `sessionStorage` (`somos.copy`).

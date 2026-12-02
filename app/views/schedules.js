@@ -36,6 +36,12 @@ async function managedTeams() {
 }
 
 // ---------------------------------------------------------------- editor
+const CP_KEY = "somos.copy";   // rascunho guardado enquanto a pessoa escolhe, no calendário, a escala a copiar
+const SONG_SEL = "*,songs(id,title,artist,song_key,bpm,status,source,current_project_id,cover_url)";
+const mapSongs = (rows) => rows.map((s) => ({ song_id: s.song_id, title: s.songs?.title || s.title_snapshot, artist: s.songs?.artist || s.artist_snapshot, song_key: s.song_key, notes: s.notes, version_id: s.version_id || null, version_name: s.version_name || null, bpm: s.bpm ?? null, removed: !s.song_id || s.songs?.status === "removed" }));
+const cpGet = () => { try { return JSON.parse(sessionStorage.getItem(CP_KEY) || "null"); } catch { return null; } };
+const cpSet = (v) => { try { v ? sessionStorage.setItem(CP_KEY, JSON.stringify(v)) : sessionStorage.removeItem(CP_KEY); return true; } catch { return false; } };
+
 // Duplicar escala: copia a versão SALVA da escala para uma nova data, como rascunho, com o que a pessoa marcar.
 async function duplicateSchedule(sched) {
   const d0 = ymd(sched.starts_at);
@@ -94,8 +100,7 @@ async function editor(el, scheduleId, teamId) {
     if (!sched || !canManageTeam(sched.team_id)) { el.innerHTML = empty("lock", "Você não pode editar esta escala."); return; }
     teamId = sched.team_id;
     assigns = await must(sb.from("schedule_assignments").select("*").eq("schedule_id", scheduleId));
-    songsSel = (await must(sb.from("schedule_songs").select("*,songs(id,title,artist,song_key,bpm,status,source,current_project_id,cover_url)").eq("schedule_id", scheduleId).order("position")))
-      .map((s) => ({ song_id: s.song_id, title: s.songs?.title || s.title_snapshot, artist: s.songs?.artist || s.artist_snapshot, song_key: s.song_key, notes: s.notes, version_id: s.version_id || null, version_name: s.version_name || null, bpm: s.bpm ?? null, removed: !s.song_id || s.songs?.status === "removed" }));
+    songsSel = mapSongs(await must(sb.from("schedule_songs").select(SONG_SEL).eq("schedule_id", scheduleId).order("position")));
   }
   if (!teams.length) { el.innerHTML = empty("lock", "Somente líderes e administradores criam escalas."); return; }
   // a escala é criada dentro de um time: usa o time da rota ou o time em que a pessoa está; só pergunta quando não há nenhum
@@ -173,6 +178,33 @@ async function editor(el, scheduleId, teamId) {
   await loadTeam();
   await loadCandidates();
   await loadStageData();
+  // volta do calendário ("Copiar"): devolve o que a pessoa já tinha digitado e traz o que escolheu copiar da outra escala
+  let copiedFrom = null;
+  const cp = /[?&]copiado=1/.test(location.hash) ? cpGet() : null;
+  if (cp && cp.team === f.team && (cp.scheduleId || null) === (scheduleId || null)) {
+    const d = cp.draft || {};
+    for (const k of ["title", "type", "date", "time", "end", "location", "notes", "publish", "ask", "tab", "rehs", "palettes", "rep"]) if (d[k] !== undefined) f[k] = d[k];
+    f.picks = new Map(d.picks || []); f.slots = new Map(d.slots || []); f.songs = d.songs || f.songs; if (d.cueList) cueList = d.cueList;
+    await loadCandidates();
+    if (cp.from && cp.opts) {
+      const src = await must(sb.from("schedules").select("id,title,starts_at").eq("id", cp.from).maybeSingle());
+      if (src) {
+        const skipped = [];
+        if (cp.opts.people) {
+          const as = await must(sb.from("schedule_assignments").select("user_id,role_id").eq("schedule_id", cp.from));
+          const off = new Set((candidates || []).filter((c) => !c.available).map((c) => c.user_id)), np = new Map();
+          for (const a of as) { if (off.has(a.user_id)) { skipped.push(a.user_id); continue; } const k = a.role_id || "none"; if (!np.has(k)) np.set(k, []); np.get(k).push(a.user_id); }
+          f.picks = np; f.slots.clear();
+          if (skipped.length) { const pp = await people(); toast(`Não copiados por estarem indisponíveis nessa data: ${[...new Set(skipped)].map((u) => personName(pp, u)).join(", ")}.`, "err"); }
+        }
+        if (cp.opts.songs) f.songs = mapSongs(await must(sb.from("schedule_songs").select(SONG_SEL).eq("schedule_id", cp.from).order("position")));
+        if (cp.opts.cues) { cueList = await must(sb.from("schedule_cues").select("*").eq("schedule_id", cp.from).order("position")); cueCount = cueList.length; }
+        copiedFrom = src; toast(`Copiado da escala “${src.title}” de ${fDate(src.starts_at)}. Confira e salve.`);
+      }
+    }
+  }
+  cpSet(null);
+  if (/[?&]copiado=1/.test(location.hash)) history.replaceState(null, "", location.hash.replace(/([?&])copiado=1&?/, "$1").replace(/[?&]$/, ""));
 
   // pessoas já escaladas em OUTRO time no mesmo evento (mesmo evento da agenda ou mesmo horário)
   const evLink = churchEv?.id || sched?.church_event_id || null, okElsewhere = new Set();
@@ -449,7 +481,7 @@ async function editor(el, scheduleId, teamId) {
     const nPeople = [...f.picks.values()].flat().length;
     const tabs = [["detalhes", "Detalhes", null], ["participantes", "Participantes", nPeople], ...(showSongs ? [["musicas", "Músicas", f.songs.length]] : []), ...(showCues ? [["roteiro", "Roteiro", cueList ? cueList.length : cueCount]] : [])];
     el.innerHTML = `<div class="pagehead"><a class="back" href="${scheduleId ? `#/escala/${scheduleId}` : `#/times/${f.team}`}">${icon("chevronLeft")}</a><h1>${scheduleId ? "Editar escala" : "Nova escala"}</h1>
-      ${sched ? `<span class="tag ${sched.status === "published" ? "ok" : "gray"}">${sched.status === "published" ? "Publicada" : "Rascunho"}</span><button type="button" class="btn ghost sm" id="dupbtn">${icon("copy")} Duplicar</button>` : ""}</div>
+      ${sched ? `<span class="tag ${sched.status === "published" ? "ok" : "gray"}">${sched.status === "published" ? "Publicada" : "Rascunho"}</span><button type="button" class="btn ghost sm" id="dupbtn">${icon("copy")} Duplicar</button>` : ""}<button type="button" class="btn ghost sm" id="copybtn">${icon("copy")} Copiar</button></div>
     <div class="tabsbar etabs" role="tablist">${tabs.map(([k, l, n]) => `<button type="button" role="tab" data-etab="${k}" class="${f.tab === k ? "on" : ""}"><span class="tl">${icon(TABICO[k])}${n != null ? `<i class="cnt">${n}</i>` : ""}</span><span class="tn">${l}</span></button>`).join("")}</div>
     ${f.tab === "detalhes" ? tabDetails(team) : f.tab === "participantes" ? tabPeople() : f.tab === "musicas" ? tabSongs() : tabCues()}
     <div style="height:84px"></div>
@@ -471,6 +503,13 @@ async function editor(el, scheduleId, teamId) {
   el.addEventListener("input", (e) => { if (["title", "location", "notes"].includes(e.target.name)) readForm(); if (e.target.dataset.rf) { const r = f.rehs[Number(e.target.closest("[data-reh]").dataset.reh)]; if (r) r[e.target.dataset.rf] = e.target.value; } if (e.target.name === "notes") { autosize(e.target); const c = el.querySelector("#ncount"); if (c) c.textContent = `${e.target.value.length}/500`; } if (e.target.dataset.pdesc !== undefined) f.palettes[Number(e.target.dataset.pdesc)].desc = e.target.value; });
   el.addEventListener("click", async (e) => {
     if (e.target.closest("#dupbtn")) return duplicateSchedule(sched);
+    if (e.target.closest("#copybtn")) {   // leva ao calendário do time para escolher de qual escala copiar; o que já foi digitado volta junto
+      readForm(); if (cueMount) { cueList = cueMount.read(); cueMount = null; }
+      const draft = { title: f.title, type: f.type, date: f.date, time: f.time, end: f.end, location: f.location, notes: f.notes, publish: f.publish, ask: f.ask, tab: f.tab, rehs: f.rehs, palettes: f.palettes, rep: f.rep, picks: [...f.picks], slots: [...f.slots], songs: f.songs, cueList };
+      if (!cpSet({ mode: "pick", team: f.team, scheduleId: scheduleId || null, back: location.hash, draft })) return toast("Não foi possível guardar o que você digitou. Tente de novo.", "err");
+      location.hash = `/times/${f.team}/escalas?copiar=1`;   // direto (não "go"): o go() voltaria no histórico e perderia o ?copiar=1
+      return;
+    }
     if (e.target.closest("[data-rdow]")) { readForm(); repeatEvent(e, f.rep, f.date); draw(); return; }
     const t = e.target.closest("button, .pcard.pslot, .slot[data-sid]"); if (!t) return;
     if (t.dataset.etab) { readForm(); if (cueMount) { cueList = cueMount.read(); cueMount = null; } f.tab = t.dataset.etab; return draw(); }
@@ -917,6 +956,8 @@ async function calendar(el, scope) {
   const MODE_KEY = "somos.sched.mode";
   let mode = "calendar"; try { mode = localStorage.getItem(MODE_KEY) === "timeline" ? "timeline" : "calendar"; } catch {}
   const ppl = await people();
+  // modo "copiar": o líder veio do editor e escolhe aqui a escala de onde copiar
+  const pk = /[?&]copiar=1/.test(location.hash) ? cpGet() : null, picking = pk && pk.mode === "pick" && scope === "time:" + pk.team ? pk : null;
   const allTeams = await must(sb.from("teams").select("id,name,accent_color,logo_url").eq("org_id", state.org.id).order("name"));
   async function load() {
     const from = new Date(month.getFullYear(), month.getMonth(), 1).toISOString();
@@ -943,7 +984,26 @@ async function calendar(el, scope) {
     const tid = scope.startsWith("time:") ? scope.slice(5) : null;
     const cev = tid ? await churchEventsOf(tid, first, last) : [];
     for (const c of cev) c.done = evs.some((s) => s.team_id === tid && (s.church_event_id === c.id || ymd(s.starts_at) === ymd(c.starts_at)));
-    const dayState = (key) => { const l = cev.filter((c) => ymd(c.starts_at) === key); return l.length ? (l.some((c) => !c.done) ? " pend" : " done") : ""; };
+    // situação de cada escala do time: verde = publicada e completa; amarelo = existe, mas falta algo (ou ainda é rascunho)
+    // completa = ao menos uma pessoa em cada função do palco do time (ou ao menos uma pessoa, se o palco não foi montado) + repertório, nos times que usam repertório
+    const sts = new Map();
+    if (tid && evs.length) {
+      const ids = evs.map((e) => e.id);
+      const [as, ss, stg] = await Promise.all([sb.from("schedule_assignments").select("schedule_id,role_id").in("schedule_id", ids), sb.from("schedule_songs").select("schedule_id").in("schedule_id", ids), loadStage(tid)]);
+      const need = [...new Set((stg.slots || []).map((x) => x.role_id).filter(Boolean))], needSongs = teamHasRepertoire(state.orgTeams.find((t) => t.id === tid));
+      for (const e of evs) {
+        const mine = (as.data || []).filter((a) => a.schedule_id === e.id), roles = new Set(mine.map((a) => a.role_id));
+        const people_ok = mine.length > 0 && need.every((r) => roles.has(r)), songs_ok = !needSongs || (ss.data || []).some((x) => x.schedule_id === e.id);
+        sts.set(e.id, e.status === "published" && people_ok && songs_ok ? "ok" : "warn");
+      }
+    }
+    // vermelho (só para quem lidera o time): evento da agenda pedido ao time e ainda sem escala
+    const dayState = (key) => {
+      if (!tid) return "";
+      if (canManageTeam(tid) && cev.some((c) => ymd(c.starts_at) === key && !c.done)) return " pend";
+      const day = evs.filter((e) => ymd(e.starts_at) === key);
+      return day.length ? (day.some((e) => sts.get(e.id) !== "ok") ? " sy" : " sg") : "";
+    };
     const pendDay = cev.filter((c) => !c.done && ymd(c.starts_at) === selDay);
     const cells = [];
     for (let i = 0; i < first.getDay(); i++) cells.push(`<div class="d out"></div>`);
@@ -956,14 +1016,16 @@ async function calendar(el, scope) {
     if (mode !== "timeline" && dayEvs.length) await enrichSchedules(dayEvs);
     const myTeamIds = new Set(state.myTeams.map((t) => t.id));
     const teamChips = (isAdmin() ? allTeams : allTeams.filter((t) => myTeamIds.has(t.id)));
-    el.innerHTML = `<div class="pagehead">${inTeam ? "" : `<a class="back" href="#/">${icon("chevronLeft")}</a>`}<h1>${inTeam ? "Escalas" : scope === "meu" ? "Minhas escalas" : "Calendário"}</h1><button class="iconbtn" id="modebtn" aria-label="${mode === "timeline" ? "Ver em calendário" : "Ver em linha do tempo"}" title="${mode === "timeline" ? "Modo calendário" : "Modo linha do tempo"}">${icon(mode === "timeline" ? "calendar" : "list")}</button>${inTeam && canManageTeam(scope.slice(5)) ? `<a class="iconbtn add" id="addsched" href="#/escala/nova/${scope.slice(5)}?data=${selDay}" aria-label="Nova escala em ${fDate(selDay + "T12:00:00")}">${icon("plus")}</a>` : ""}</div>
+    el.innerHTML = `<div class="pagehead">${inTeam ? "" : `<a class="back" href="#/">${icon("chevronLeft")}</a>`}<h1>${inTeam ? "Escalas" : scope === "meu" ? "Minhas escalas" : "Calendário"}</h1><button class="iconbtn" id="modebtn" aria-label="${mode === "timeline" ? "Ver em calendário" : "Ver em linha do tempo"}" title="${mode === "timeline" ? "Modo calendário" : "Modo linha do tempo"}">${icon(mode === "timeline" ? "calendar" : "list")}</button>${inTeam && !picking && canManageTeam(scope.slice(5)) ? `<a class="iconbtn add" id="addsched" href="#/escala/nova/${scope.slice(5)}?data=${selDay}" aria-label="Nova escala em ${fDate(selDay + "T12:00:00")}">${icon("plus")}</a>` : ""}</div>
+      ${picking ? `<div class="card copybar"><b>${icon("copy")} Escolha a escala que você quer copiar</b><p class="small muted">Toque em um dia que já tenha escala e, depois, na escala desejada.</p><button class="btn ghost sm" id="cpcancel">Cancelar</button></div>` : ""}
       ${inTeam ? "" : `<div class="chips mb"><a class="chip ${scope === "geral" ? "on" : ""}" href="#/calendario/geral">${icon("org")} Geral</a><a class="chip ${scope === "meu" ? "on" : ""}" href="#/calendario/meu">${icon("calendar")} Minhas escalas</a>
         ${teamChips.map((t) => `<a class="chip ${scope === "time:" + t.id ? "on" : ""}" href="#/calendario/time:${t.id}"><i style="width:8px;height:8px;border-radius:8px;background:${attr(t.accent_color || "var(--accent)")}"></i>${esc(t.name)}</a>`).join("")}</div>`}
       ${mode === "timeline" ? timeline(evs, extra) : `<div class="card"><div class="calhead"><button class="iconbtn" data-m="-1">${icon("chevronLeft")}</button><b>${fMonthYear(month)}</b><button class="iconbtn" data-m="1">${icon("chevronRight")}</button></div>
         <div class="cal">${["D", "S", "T", "Q", "Q", "S", "S"].map((x) => `<div class="dow">${x}</div>`).join("")}${cells.join("")}</div></div>`}
+      ${tid && mode !== "timeline" ? `<div class="legend small muted">${canManageTeam(tid) ? `<span><i class="lg pend"></i>Escala solicitada</span>` : ""}<span><i class="lg sy"></i>Em montagem ou incompleta</span><span><i class="lg sg"></i>Completa e publicada</span></div>` : ""}
       ${inTeam && canManageTeam(state.space.id) ? `<div class="menulist"><a href="#/panorama">${icon("bars")}<span class="grow">Panorama de escalas<small>Quantas vezes cada pessoa serve no mês</small></span>${icon("chevronRight", "chev")}</a></div>` : ""}
       ${mode === "timeline" ? "" : `${dayEvs.length || pendDay.length ? `<div class="sec"><h2>${esc(cap(fDateLong(selDay + "T15:00:00Z")))}</h2></div>` : ""}
-      ${pendDay.map((c) => `<div class="pending"><div class="pt">${icon("bell")}<b>Falta criar a escala</b></div><div class="prow" style="cursor:default"><span class="grow"><b>${esc(c.title)}</b><small>${fTime(c.starts_at)} · evento da igreja</small></span>${canManageTeam(tid) ? `<a class="btn primary sm" href="#/escala/nova/${tid}?evento=${c.id}">Criar escala</a>` : ""}</div></div>`).join("")}
+      ${pendDay.map((c) => `<div class="pending"><div class="pt">${icon("bell")}<b>Escala solicitada</b></div><div class="prow" style="cursor:default"><span class="grow"><b>${esc(c.title)}</b><small>${fTime(c.starts_at)} · evento da igreja</small></span>${canManageTeam(tid) ? `<a class="btn primary sm" href="#/escala/nova/${tid}?evento=${c.id}">Criar escala</a>` : ""}</div></div>`).join("")}
       ${dayEvs.map((s) => schedRow(s)).join("")}`}`;
   }
   async function loadExtra(ids) {
@@ -1000,6 +1062,26 @@ async function calendar(el, scope) {
         }).join("")}</div>`;
     }).join("");
   }
+  const backToEditor = (v) => { cpSet(v); location.hash = picking.back.replace(/^#/, "") + (picking.back.includes("?") ? "&" : "?") + "copiado=1"; };
+  if (picking) el.addEventListener("click", (e) => {
+    if (e.target.closest("#cpcancel")) return backToEditor({ ...picking, mode: "apply", from: null, opts: null });
+    const a = e.target.closest('a[href^="#/escala/"]'); if (!a) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const id = a.getAttribute("href").replace("#/escala/", "").split(/[/?]/)[0];
+    if (id === picking.scheduleId) return toast("Escolha outra escala, não esta que você está editando.", "err");
+    const rep_ = teamHasRepertoire(state.orgTeams.find((t) => t.id === picking.team));
+    const sw = (i, t, sub) => `<label class="switchrow"><span class="grow"><b>${t}</b><small>${sub}</small></span><span class="switch"><input type="checkbox" id="${i}" checked><i></i></span></label>`;
+    const sh = sheet(`<h3>O que copiar desta escala?</h3><div class="list">${sw("kAll", "Copiar tudo", "Participantes, repertório e roteiro")}${sw("kPeople", "Participantes", "As mesmas pessoas nas mesmas funções")}${rep_ ? sw("kSongs", "Repertório", "As mesmas músicas, com versão e tom") : ""}${sw("kCues", "Roteiro", "Os mesmos itens do roteiro do culto")}</div>
+      <button class="btn primary block mt" id="kgo">${icon("check")} Copiar</button>`, { wide: true });
+    const q = (k) => sh.el.querySelector("#" + k), subs = ["kPeople", "kSongs", "kCues"].filter((k) => q(k));
+    q("kAll").onchange = () => subs.forEach((k) => { q(k).checked = q("kAll").checked; });
+    subs.forEach((k) => { q(k).onchange = () => { q("kAll").checked = subs.every((x) => q(x).checked); }; });
+    q("kgo").onclick = () => {
+      const opts = { people: q("kPeople").checked, songs: !!q("kSongs")?.checked, cues: q("kCues").checked };
+      if (!opts.people && !opts.songs && !opts.cues) return toast("Marque o que você quer copiar.", "err");
+      sh.close(); backToEditor({ ...picking, mode: "apply", from: id, opts });
+    };
+  }, true);
   el.addEventListener("click", (e) => {
     const m = e.target.closest("[data-m]"); if (m) { month.setMonth(month.getMonth() + Number(m.dataset.m)); selDay = ymd(month); return draw(); }
     const d = e.target.closest("[data-day]"); if (d) { selDay = d.dataset.day; draw(); }

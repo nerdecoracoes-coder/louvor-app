@@ -13,9 +13,9 @@ IGNORED = ("ERR_TUNNEL_CONNECTION_FAILED", "fonts.g", "/realtime/", "WebSocket",
 errors = []
 results = []
 
-def songs_ok(pg):
+def songs_ok(pg, wait=1500):
     """a conferência das músicas aparece ao salvar uma escala que tem músicas"""
-    try: pg.locator("[data-songok]").first.click(timeout=1500)
+    try: pg.locator("[data-songok]").first.click(timeout=wait)
     except Exception: pass
 
 def ok(name):
@@ -217,7 +217,7 @@ with sync_playwright() as pw:
     toast_has(bruno, "sugest")
     expect(bruno.locator(".pcard", has_text="Carla Dias")).to_be_visible()
     shot(bruno, "08-escala-editor")
-    bruno.locator("#savebtn").click(); bruno.wait_for_timeout(1500); songs_ok(bruno)
+    bruno.locator("#savebtn").click(); songs_ok(bruno, 8000)
     expect(bruno.locator(".pagehead h1", has_text="Culto de Celebração")).to_be_visible(timeout=10000)
     bruno.locator("[data-dtab=mus]").click(); expect(bruno.get_by_text("Emaús")).to_be_visible()
     sched_url = bruno.url.split("?")[0]
@@ -767,7 +767,11 @@ with sync_playwright() as pw:
         time.sleep(0.5)
     assert n == "4", n
     ok("agenda da igreja: repetição semanal criou os 4 eventos de uma vez")
-    bruno.goto(BASE + "/#/"); bruno.reload(); expect(bruno.locator(".pending", has_text="Culto de celebração")).to_be_visible(timeout=10000)
+    bruno.goto(BASE + "/#/igreja"); bruno.reload(); expect(bruno.locator("#view h1, #view .hero").first).to_be_visible(timeout=10000)
+    assert bruno.locator(".pending").count() == 0   # a página da igreja é comum a todos: o pedido de escala fica dentro do time
+    bruno.goto(BASE + "/#/"); bruno.locator("[data-act=space]").click(); bruno.locator(f".sheet [data-space='{louvor_id}']").click()   # entra no time: o pedido de escala só aparece lá
+    expect(bruno.locator(".pending", has_text="Culto de celebração")).to_be_visible(timeout=10000)
+    expect(bruno.locator(".pending")).to_contain_text("Escala solicitada")
     bruno.locator(".pending .prow").first.click(); expect(bruno.locator("input[name=title]")).to_have_value("Culto de celebração", timeout=10000)
     ok("líder do ministério vê o aviso vermelho e abre a escala já com o evento")
     bruno.goto(f"{BASE}/#/times/{louvor_id}/escalas"); expect(bruno.locator(".cal .d.pend")).to_have_count(1, timeout=10000)
@@ -776,9 +780,9 @@ with sync_playwright() as pw:
     ok("calendário do time marca o dia do evento da igreja em vermelho até criar a escala")
     bruno.locator(".pending a", has_text="Criar escala").click(); expect(bruno.locator("input[name=title]")).to_have_value("Culto de celebração", timeout=10000)
     bruno.locator("#savebtn").click(); songs_ok(bruno); expect(bruno.locator(".toast").first).to_be_visible(timeout=10000)
-    bruno.goto(f"{BASE}/#/times/{louvor_id}/escalas"); expect(bruno.locator(".cal .d.done")).to_have_count(1, timeout=10000)
+    bruno.goto(f"{BASE}/#/times/{louvor_id}/escalas"); expect(bruno.locator(".cal .d.sy, .cal .d.sg").first).to_be_visible(timeout=10000)
     expect(bruno.locator(".cal .d.pend")).to_have_count(0)
-    ok("depois de criar a escala o dia fica azul")
+    ok("depois de criar a escala o dia deixa de ser vermelho e fica amarelo (em montagem) ou verde (completa)")
     ana.goto(f"{BASE}/#/agenda"); expect(ana.locator(".cal")).to_be_visible(timeout=10000); ana.locator("#modebtn").click(); expect(ana.locator(".cal")).to_have_count(0)
     expect(ana.locator(".evt", has_text="Culto de celebração").first).to_be_visible(); ana.locator("#modebtn").click()
     ok("agenda da igreja em calendário e em lista")
@@ -1095,6 +1099,27 @@ with sync_playwright() as pw:
     d2 = dup(["cSongs", "cCues"])
     assert cnt("schedule_songs", d2) == 0 and cnt("schedule_cues", d2) == 0 and cnt("schedule_assignments", d2) == cnt("schedule_assignments", sid), "duplicar só participantes copiou o que não devia"
     ok("duplicar escala: tudo (rascunho, +7 dias) e só participantes")
+    # copiar (fluxo inverso): do editor ao calendário, escolher a escala e o que copiar, voltar com o rascunho preservado
+    def psql1(q): return subprocess.run(["psql", "-At", "-c", q], env=env0, capture_output=True, text=True, check=True).stdout.strip().splitlines()[0]
+    oid = psql1(f"""insert into schedules (org_id, team_id, title, starts_at, status) select org_id, team_id, 'Origem cópia', date_trunc('month', now()) + interval '2 days 15 hours', 'published' from schedules where id = '{sid}' returning id""")
+    subprocess.run(["psql", "-q", "-c", f"""insert into schedule_assignments (schedule_id, org_id, team_id, user_id, role_id, role_name) select '{oid}', org_id, team_id, user_id, role_id, role_name from schedule_assignments where schedule_id = '{sid}';
+      insert into schedule_songs (schedule_id, org_id, team_id, song_id, position, title_snapshot, artist_snapshot) select '{oid}', org_id, team_id, song_id, position, title_snapshot, artist_snapshot from schedule_songs where schedule_id = '{sid}'"""], env=env0, check=True)
+    n_people = int(psql1(f"select count(*) from schedule_assignments where schedule_id = '{oid}'"))
+    bruno.goto(f"{BASE}/#/times/{louvor_id}/escalas"); expect(bruno.locator(".cal .d.sy, .cal .d.sg").first).to_be_visible(timeout=10000)   # marcação amarela/verde no calendário do time
+    expect(bruno.locator(".legend")).to_contain_text("Completa e publicada")
+    bruno.evaluate("localStorage.setItem('somos.sched.mode', 'timeline')")
+    bruno.goto(f"{BASE}/#/escala/nova/{louvor_id}"); bruno.wait_for_selector("#view:not([hidden]) input[name=title]"); bruno.fill("input[name=title]", "Escala copiada")
+    bruno.locator("#copybtn").click(); bruno.wait_for_url(re.compile(r"/escalas\?copiar=1"), timeout=10000)
+    expect(bruno.locator(".copybar")).to_contain_text("Escolha a escala", timeout=10000)
+    bruno.locator(f"a[href='#/escala/{oid}']").first.click()
+    bruno.locator(".sheet #kSongs").uncheck(force=True); bruno.locator(".sheet #kgo").click()
+    bruno.wait_for_url(re.compile(r"/escala/nova/"), timeout=10000); bruno.wait_for_selector("#view:not([hidden]) input[name=title]")
+    expect(bruno.locator("input[name=title]")).to_have_value("Escala copiada")   # o que já estava digitado voltou
+    expect(bruno.locator("[data-etab=participantes] .cnt")).to_have_text(str(n_people))
+    expect(bruno.locator("[data-etab=musicas] .cnt")).to_have_text("0")   # só copiou os participantes
+    bruno.evaluate("localStorage.removeItem('somos.sched.mode')")
+    subprocess.run(["psql", "-q", "-c", f"delete from schedules where id = '{oid}'"], env=env0, check=True)
+    ok("copiar escala: botão no editor, escolha no calendário, só participantes, rascunho preservado; marcações do calendário")
     bruno.goto(f"{BASE}/#/escala/{sid}"); bruno.reload(); bruno.locator("[data-dtab=mus]").click()
     bruno.locator(".song a.grow[href^='#/musica/']").first.click(); bruno.wait_for_url(re.compile(r"/musica/"), timeout=10000)
     bruno.locator(".pagehead a.back").click(); bruno.wait_for_url(re.compile(r"/escala/[0-9a-f-]{36}\?aba=mus$"), timeout=10000)

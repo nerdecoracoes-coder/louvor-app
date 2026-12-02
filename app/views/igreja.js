@@ -105,7 +105,7 @@ export async function pendingScalesCard(teamId = null) {
   const r = await sb.rpc("my_pending_scales");
   const rows = (r.error ? [] : r.data || []).filter((p) => (!teamId || p.team_id === teamId) && (state.orgTeams || []).some((t) => t.id === p.team_id));   // só times da igreja aberta
   if (!rows.length) return "";
-  return `<div class="pending" role="alert"><div class="pt">${icon("bell")}<b>${rows.length === 1 ? "Falta criar 1 escala" : `Faltam criar ${rows.length} escalas`}</b></div>
+  return `<div class="pending" role="alert"><div class="pt">${icon("bell")}<b>${rows.length === 1 ? "Escala solicitada" : `Escalas solicitadas (${rows.length})`}</b></div>
     ${rows.map((p) => `<a class="prow" href="#/escala/nova/${p.team_id}?evento=${p.event_id}"><span class="grow"><b>${esc(p.title)}</b><small>${esc(fDateLong(p.starts_at))} · ${fTime(p.starts_at)}${teamId ? "" : ` · ${esc(p.team_name)}`}</small></span><span class="go">Criar escala ${icon("chevronRight")}</span></a>`).join("")}</div>`;
 }
 
@@ -169,7 +169,6 @@ export async function churchHome(el, alive) {
   <div id="dsc"></div>
   <div id="disc"></div>
 
-  <div id="pend"></div>
   <div class="sec"><h2>Avisos da igreja</h2><a href="#/avisos">Todos ${icon("chevronRight")}</a></div>
   ${notices.length ? `<div class="carousel" id="notices">${notices.map(noticeCard).join("")}</div>`
     : empty("megaphone", "Nenhum aviso publicado", canEditAgenda() ? `<a class="link" href="#/avisos/novo">Publicar o primeiro aviso</a>` : "Os comunicados da igreja aparecem aqui.")}
@@ -191,7 +190,6 @@ export async function churchHome(el, alive) {
     box.innerHTML = discoverSection(r.data.cards); wireImages(box);
   }).catch(() => {});
   sb.rpc("shortcuts_for_me", { p_org: state.org.id }).then((r) => { const b = el.querySelector("#dsc"); if (b && alive() && !r.error && r.data?.length) b.innerHTML = quickRow(r.data.map((x) => [x.icon, x.label, x.route])); }).catch(() => {});
-  pendingScalesCard().then((h) => { const b = el.querySelector("#pend"); if (b) b.innerHTML = h; }).catch(() => {});
   el.querySelector("#newev")?.addEventListener("click", () => eventForm(again));
   el.querySelector("#newev2")?.addEventListener("click", () => eventForm(again));
   if (/[?&]novo=1/.test(location.hash) && canEditAgenda()) { history.replaceState(null, "", location.hash.replace(/[?&]novo=1/, "")); eventForm(again); }
