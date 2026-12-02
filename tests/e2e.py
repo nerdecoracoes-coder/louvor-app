@@ -761,7 +761,10 @@ with sync_playwright() as pw:
     ana.select_option(".sheet select[name=repeat]", "weekly"); ana.fill(".sheet input[name=until]", d5e); ana.locator(".sheet input[name=until]").dispatch_event("change")
     expect(ana.locator(".sheet #repbox")).to_contain_text("Cria 4 eventos"); ana.locator("#esave").click()
     ana.locator(".sheet-wrap:not(.out) #ok, .sheet-wrap:not(.out) [data-ok]").first.click()
-    n = subprocess.run(["psql", "-At", "-c", "select count(*) from church_events where title = 'Culto de quinta (repete)'"], env=envp, capture_output=True, text=True, check=True).stdout.strip()
+    for _ in range(40):   # os eventos são gravados um a um: espera terminar
+        n = subprocess.run(["psql", "-At", "-c", "select count(*) from church_events where title = 'Culto de quinta (repete)'"], env=envp, capture_output=True, text=True, check=True).stdout.strip()
+        if n == "4": break
+        time.sleep(0.5)
     assert n == "4", n
     ok("agenda da igreja: repetição semanal criou os 4 eventos de uma vez")
     bruno.goto(BASE + "/#/"); bruno.reload(); expect(bruno.locator(".pending", has_text="Culto de celebração")).to_be_visible(timeout=10000)

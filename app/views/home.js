@@ -167,7 +167,7 @@ async function homeView(_, el, alive) {
   ${birthdaySection([...ppl.values()])}
   ${canPostNotice() ? `<div class="sec"><h2>Ações da igreja</h2></div><div class="chips" style="flex-wrap:wrap">
     ${previewOn() && (isAdmin() || state.myTeams.some((x) => canManageTeam(x.id))) ? `<a class="chip" href="#/servico/teste">${icon("eye")} Testar Hora de servir</a>` : ""}
-    ${isStaff() ? `<a class="chip" href="#/escala/nova">${icon("calendar")} Nova escala</a>` : ""}<a class="chip" href="#/avisos/novo">${icon("megaphone")} Novo aviso</a>
+    ${canEditAgenda() ? `<a class="chip" href="#/agenda?novo=1">${icon("calendar")} Novo evento na agenda</a>` : ""}<a class="chip" href="#/avisos/novo">${icon("megaphone")} Novo aviso</a>
     ${state.myTeams.some((x) => canManageTeam(x.id)) || isAdmin() ? `<a class="chip" href="#/convidar">${icon("link")} Convidar para um time</a>` : ""}
     ${isAdmin() ? `<a class="chip" href="#/times/novo">${icon("users")} Novo time</a><a class="chip" href="#/convidar-membro">${icon("org")} Convidar membro da igreja</a>` : ""}</div>` : ""}`;
   const pickPhoto = async () => {

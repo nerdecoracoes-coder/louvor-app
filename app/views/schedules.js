@@ -100,7 +100,15 @@ async function editor(el, scheduleId, teamId) {
   if (!teams.length) { el.innerHTML = empty("lock", "Somente líderes e administradores criam escalas."); return; }
   // a escala é criada dentro de um time: usa o time da rota ou o time em que a pessoa está; só pergunta quando não há nenhum
   if (!teamId && state.space && teams.some((t) => t.id === state.space.id)) teamId = state.space.id;
-  const askTeam = !scheduleId && !teamId && teams.length > 1;
+  // escala é do time: fora de um time, a pessoa escolhe em qual dos seus times vai criar (a igreja só cria agenda)
+  if (!scheduleId && !teamId) {
+    el.innerHTML = `<div class="pagehead"><a class="back" href="javascript:history.back()">${icon("chevronLeft")}</a><h1>Nova escala</h1></div>
+      <p class="muted">A escala é criada dentro de um time. A igreja cadastra os eventos na agenda e cada time monta a sua escala a partir deles.</p>
+      <div class="list">${teams.map((t) => `<a class="li" href="#/escala/nova/${t.id}">${teamBadge(t)}<span class="grow"><span class="t">${esc(t.name)}</span><span class="s">Criar escala deste time</span></span>${icon("chevronRight", "chev")}</a>`).join("")}</div>
+      <a class="btn ghost block mt" href="#/agenda">${icon("calendar")} Ver a agenda da igreja</a>`;
+    return;
+  }
+  const askTeam = false;
   teamId = teamId || teams[0].id;
   const ppl = await people();
   // vindo do aviso "crie a escala": traz nome, data, horário e local do evento da agenda da igreja

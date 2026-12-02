@@ -194,6 +194,7 @@ export async function churchHome(el, alive) {
   pendingScalesCard().then((h) => { const b = el.querySelector("#pend"); if (b) b.innerHTML = h; }).catch(() => {});
   el.querySelector("#newev")?.addEventListener("click", () => eventForm(again));
   el.querySelector("#newev2")?.addEventListener("click", () => eventForm(again));
+  if (/[?&]novo=1/.test(location.hash) && canEditAgenda()) { history.replaceState(null, "", location.hash.replace(/[?&]novo=1/, "")); eventForm(again); }
   on(el, "click", "[data-ev]", (e, b) => openEvent(evs.find((x) => x.id === b.dataset.ev), ppl, again));
   on(el, "click", "[data-notice]", (e, b) => openNotice(notices.find((n) => n.id === b.dataset.notice), ppl));
   on(el, "click", "[data-team]", (e, b) => go(`/times/${b.dataset.team}`));
