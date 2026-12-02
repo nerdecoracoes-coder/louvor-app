@@ -11,7 +11,7 @@ export async function teamCard(team, el) {
   if (first.error) return;   // sem permissão ou produto vencido: não mostra nada
   let code = first.data;
   const box = document.createElement("div"); box.className = "card mt inplaycard"; el.appendChild(box);
-  const msg = () => `Para ver as escalas do ${team.name} no In Play, entre no app e use o código ${code} em ☰ → Vincular a um time`;
+  const msg = () => `Para ver as escalas do ${team.name} no In Play, entre no app e use o código ${code} em ☰ → Times do Somos`;
   async function draw() {
     const l = await sb.rpc("inplay_team_links", { p_team: team.id });
     const rows = l.data || [];

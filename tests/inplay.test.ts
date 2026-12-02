@@ -17,7 +17,7 @@ beforeAll(async () => {
   await joinChurch(admin.api, org, lider, membro);
   await admin.api.rpc("add_team_members", { p_team: louvor, p_users: [lider.id, membro.id] });
   await admin.api.patch(`team_members?team_id=eq.${louvor}&user_id=eq.${lider.id}`, { is_leader: true });
-  song = sql(`insert into songs (org_id, title, artist, status) values ('${org}', 'Música Teste', 'Cantor', 'ready') returning id`).split("\n")[0];
+  song = sql(`insert into songs (org_id, title, artist, song_key, status) values ('${org}', 'Música Teste', 'Cantor', 'A', 'ready') returning id`).split("\n")[0];
   sched = sql(`insert into schedules (org_id, team_id, title, starts_at, status) values ('${org}', '${louvor}', 'Culto', now() + interval '2 days', 'published') returning id`).split("\n")[0];
   sql(`insert into schedules (org_id, team_id, title, starts_at, status) values ('${org}', '${louvor}', 'Rascunho', now() + interval '3 days', 'draft')`);
   sql(`insert into schedule_songs (schedule_id, org_id, team_id, song_id, position, title_snapshot, song_key) values ('${sched}', '${org}', '${louvor}', '${song}', 1, 'Música Teste', 'G')`);
@@ -91,7 +91,8 @@ describe("código do time", () => {
       expect(r).toHaveLength(1);
       expect(r[0]).toMatchObject({ id: sched, title: "Culto" });
       expect(r[0].songs[0]).toMatchObject({ position: 1, song_id: song, title: "Música Teste", artist: "Cantor", song_key: "G" });
-      expect(Object.keys(r[0].songs[0]).sort()).toEqual(["artist", "bpm", "cover_url", "current_project_id", "position", "song_id", "song_key", "status", "title"]);
+      expect(Object.keys(r[0].songs[0]).sort()).toEqual(["artist", "bpm", "cover_url", "current_project_id", "orig_key", "position", "song_id", "song_key", "status", "title"]);
+      expect(r[0].songs[0].orig_key).toBe("A");   // tom original da música (a escala usa G)
     });
     test("sem vínculo não vê; vínculo com outro time não vale", async () => {
       expect((await fora2.api.rpc("inplay_schedules", { p_team: louvor })).ok).toBe(false);
