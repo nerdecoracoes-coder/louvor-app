@@ -1014,7 +1014,11 @@ async function calendar(el, scope) {
       const n = evs.filter((e) => ymd(e.starts_at) === key);
       cells.push(`<button class="d${key === today ? " today" : ""}${key === selDay ? " sel" : ""}${dayState(key)}" data-day="${key}">${d}<span class="marks">${n.slice(0, 3).map((e) => `<i style="background:${attr(e.teams?.accent_color || "var(--accent)")}"></i>`).join("")}</span></button>`);
     }
-    const dayEvs = evs.filter((e) => ymd(e.starts_at) === selDay);
+    // escala vazia que coincide com um pedido da igreja não é outra escala: o pedido continua nela
+    const emptyFor = new Map();
+    for (const c of pendDay) { const e = evs.find((x) => !started.has(x.id) && x.team_id === tid && (x.church_event_id === c.id || ymd(x.starts_at) === ymd(c.starts_at)) && !emptyFor.has(x.id)); if (e) emptyFor.set(e.id, c.id); }
+    const emptyOf = (cid) => [...emptyFor].find(([, v]) => v === cid)?.[0];
+    const dayEvs = evs.filter((e) => ymd(e.starts_at) === selDay && !emptyFor.has(e.id));
     if (mode !== "timeline" && dayEvs.length) await enrichSchedules(dayEvs);
     const myTeamIds = new Set(state.myTeams.map((t) => t.id));
     const teamChips = (isAdmin() ? allTeams : allTeams.filter((t) => myTeamIds.has(t.id)));
@@ -1027,7 +1031,7 @@ async function calendar(el, scope) {
       ${tid && mode !== "timeline" ? `<div class="legend small muted">${canManageTeam(tid) ? `<span><i class="lg pend"></i>Escala solicitada</span>` : ""}<span><i class="lg sy"></i>Em montagem ou incompleta</span><span><i class="lg sg"></i>Completa e publicada</span></div>` : ""}
       ${inTeam && canManageTeam(state.space.id) ? `<div class="menulist"><a href="#/panorama">${icon("bars")}<span class="grow">Panorama de escalas<small>Quantas vezes cada pessoa serve no mês</small></span>${icon("chevronRight", "chev")}</a></div>` : ""}
       ${mode === "timeline" ? "" : `${dayEvs.length || pendDay.length ? `<div class="sec"><h2>${esc(cap(fDateLong(selDay + "T15:00:00Z")))}</h2></div>` : ""}
-      ${pendDay.map((c) => `<div class="pending"><div class="pt">${icon("bell")}<b>Escala solicitada</b></div><div class="prow" style="cursor:default"><span class="grow"><b>${esc(c.title)}</b><small>${fTime(c.starts_at)} · evento da igreja</small></span>${canManageTeam(tid) ? `<a class="btn primary sm" href="#/escala/nova/${tid}?evento=${c.id}">Criar escala</a>` : ""}</div></div>`).join("")}
+      ${pendDay.map((c) => `<div class="pending"><div class="pt">${icon("bell")}<b>Escala solicitada</b></div><div class="prow" style="cursor:default"><span class="grow"><b>${esc(c.title)}</b><small>${fTime(c.starts_at)} · evento da igreja</small></span>${canManageTeam(tid) ? `<a class="btn primary sm" href="${emptyOf(c.id) ? `#/escala/${emptyOf(c.id)}/editar` : `#/escala/nova/${tid}?evento=${c.id}`}">${emptyOf(c.id) ? "Montar escala" : "Criar escala"}</a>` : ""}</div></div>`).join("")}
       ${dayEvs.map((s) => schedRow(s)).join("")}`}`;
   }
   async function loadExtra(ids) {
