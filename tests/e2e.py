@@ -1062,6 +1062,20 @@ with sync_playwright() as pw:
     # música aberta de dentro da escala: o voltar retorna à escala, não ao repertório
     subprocess.run(["psql", "-q", "-c", f"""insert into schedule_songs (schedule_id, org_id, team_id, song_id, position, title_snapshot, artist_snapshot)
       select '{sid}', sc.org_id, sc.team_id, (select id from songs where status = 'ready' limit 1), 99, 'Teste voltar', 'X' from schedules sc where sc.id = '{sid}'"""], env=env0, check=True)
+    # duplicar escala: tudo, e depois só os participantes
+    def cnt(table, sch): return int(subprocess.run(["psql", "-At", "-c", f"select count(*) from {table} where schedule_id = '{sch}'"], env=env0, capture_output=True, text=True, check=True).stdout.strip())
+    def dup(uncheck):
+        bruno.goto(f"{BASE}/#/escala/{sid}/editar"); bruno.locator("#dupbtn").click()
+        for k in uncheck: bruno.locator(f".sheet #{k}").uncheck(force=True)
+        bruno.locator(".sheet #dgo").click(); bruno.wait_for_url(lambda u: re.search(r"/escala/([0-9a-f-]{36})/editar$", u) and sid not in u, timeout=15000)
+        return re.search(r"/escala/([0-9a-f-]{36})", bruno.url).group(1)
+    d1 = dup([]); assert d1 != sid
+    assert cnt("schedule_songs", d1) == cnt("schedule_songs", sid) > 0 and cnt("schedule_assignments", d1) == cnt("schedule_assignments", sid), "duplicar tudo não copiou"
+    st = subprocess.run(["psql", "-At", "-c", f"select status || ':' || (starts_at::date - (select starts_at::date from schedules where id='{sid}')) from schedules where id = '{d1}'"], env=env0, capture_output=True, text=True, check=True).stdout.strip()
+    assert st == "draft:7", st
+    d2 = dup(["cSongs", "cCues"])
+    assert cnt("schedule_songs", d2) == 0 and cnt("schedule_cues", d2) == 0 and cnt("schedule_assignments", d2) == cnt("schedule_assignments", sid), "duplicar só participantes copiou o que não devia"
+    ok("duplicar escala: tudo (rascunho, +7 dias) e só participantes")
     bruno.goto(f"{BASE}/#/escala/{sid}"); bruno.reload(); bruno.locator("[data-dtab=mus]").click()
     bruno.locator(".song a.grow[href^='#/musica/']").first.click(); bruno.wait_for_url(re.compile(r"/musica/"), timeout=10000)
     bruno.locator(".pagehead a.back").click(); bruno.wait_for_url(re.compile(r"/escala/[0-9a-f-]{36}\?aba=mus$"), timeout=10000)

@@ -35,6 +35,55 @@ async function managedTeams() {
 }
 
 // ---------------------------------------------------------------- editor
+// Duplicar escala: copia a versão SALVA da escala para uma nova data, como rascunho, com o que a pessoa marcar.
+async function duplicateSchedule(sched) {
+  const d0 = ymd(sched.starts_at);
+  const sw = (id, title, sub) => `<label class="switchrow"><span class="grow"><b>${title}</b><small>${sub}</small></span><span class="switch"><input type="checkbox" id="${id}" checked><i></i></span></label>`;
+  const sh = sheet(`<h3>Duplicar escala</h3><p class="small muted" style="margin-top:-6px">Cria uma cópia de “${esc(sched.title)}” como rascunho. Vale a versão já salva.</p>
+    <div class="dt3"><fieldset class="of"><legend>Nova data *</legend><input type="date" id="dd" value="${addDays(d0, 7)}"></fieldset>
+      <fieldset class="of"><legend>Início *</legend><input type="time" id="dt" value="${fTime(sched.starts_at)}"></fieldset></div>
+    <div class="list mt">${sw("cAll", "Manter tudo", "Participantes, músicas e roteiro")}
+      ${sw("cPeople", "Participantes", "As mesmas pessoas nas mesmas funções")}${sw("cSongs", "Músicas", "As mesmas músicas, com versão e tom")}${sw("cCues", "Roteiro", "Os mesmos itens do roteiro do culto")}</div>
+    <p class="small muted mt">Nome, tipo, local, observações e cores sempre vêm junto. Os ensaios não são copiados.</p>
+    <button class="btn primary block mt" id="dgo">${icon("check")} Duplicar</button>`, { wide: true });
+  const q = (id) => sh.el.querySelector("#" + id), subs = ["cPeople", "cSongs", "cCues"];
+  q("cAll").onchange = () => subs.forEach((i) => { q(i).checked = q("cAll").checked; });
+  subs.forEach((i) => { q(i).onchange = () => { q("cAll").checked = subs.every((k) => q(k).checked); }; });
+  q("dgo").onclick = async (e) => {
+    const date = q("dd").value, time = q("dt").value;
+    if (!date || !time) return toast("Informe a nova data e o horário.", "err");
+    const btn = e.currentTarget; busy(btn);
+    try {
+      const starts_at = fromLocal(date, time);
+      const ends_at = sched.ends_at ? new Date(new Date(starts_at).getTime() + (new Date(sched.ends_at) - new Date(sched.starts_at))).toISOString() : null;
+      const row = { org_id: sched.org_id, team_id: sched.team_id, title: sched.title, event_type: sched.event_type, starts_at, ends_at, location: sched.location, notes: sched.notes, status: "draft", created_by: state.user.id };
+      if ("ask_confirmation" in sched) { row.ask_confirmation = sched.ask_confirmation; row.palettes = sched.palettes || []; }
+      const id = (await must(sb.from("schedules").insert(row).select("id").single())).id;
+      const notes = [];
+      if (q("cPeople").checked) {
+        const as = await must(sb.from("schedule_assignments").select("user_id,role_id,role_name").eq("schedule_id", sched.id));
+        const cand = await sb.rpc("schedule_candidates", { p_team: sched.team_id, p_starts: starts_at, p_ends: ends_at, p_exclude_schedule: id });
+        const off = new Set(cand.error ? [] : (cand.data || []).filter((c) => !c.available).map((c) => c.user_id));
+        const ok = as.filter((a) => !off.has(a.user_id));
+        if (ok.length) await must(sb.from("schedule_assignments").insert(ok.map((a) => ({ schedule_id: id, org_id: sched.org_id, team_id: sched.team_id, user_id: a.user_id, role_id: a.role_id, role_name: a.role_name }))));
+        if (as.length > ok.length) { const ppl = await people(); notes.push(`Não copiados por estarem indisponíveis nessa data: ${[...new Set(as.filter((a) => off.has(a.user_id)).map((a) => personName(ppl, a.user_id)))].join(", ")}.`); }
+      }
+      if (q("cSongs").checked) {
+        const ss = await must(sb.from("schedule_songs").select("song_id,position,title_snapshot,artist_snapshot,song_key,notes,version_id,version_name,bpm").eq("schedule_id", sched.id).order("position"));
+        if (ss.length) await must(sb.from("schedule_songs").insert(ss.map((x) => ({ ...x, schedule_id: id, org_id: sched.org_id, team_id: sched.team_id }))));
+      }
+      if (q("cCues").checked) {
+        const cs = await must(sb.from("schedule_cues").select("*").eq("schedule_id", sched.id).order("position"));
+        if (cs.length) await must(sb.from("schedule_cues").insert(cueRows(cs, { id, org_id: sched.org_id, team_id: sched.team_id })));
+      }
+      sh.close();
+      if (notes.length) await alertDialog(notes.join(" "), "Escala duplicada");
+      toast("Escala duplicada como rascunho. Ajuste e publique.");
+      go(`/escala/${id}/editar`);
+    } catch (err) { toast(errMsg(err), "err"); busy(btn, false); }
+  };
+}
+
 async function editor(el, scheduleId, teamId) {
   el.innerHTML = spinner();
   const teams = await managedTeams();
@@ -395,7 +444,7 @@ async function editor(el, scheduleId, teamId) {
     const nPeople = [...f.picks.values()].flat().length;
     const tabs = [["detalhes", "Detalhes", null], ["participantes", "Participantes", nPeople], ...(showSongs ? [["musicas", "Músicas", f.songs.length]] : []), ...(showCues ? [["roteiro", "Roteiro", cueList ? cueList.length : cueCount]] : [])];
     el.innerHTML = `<div class="pagehead"><a class="back" href="${scheduleId ? `#/escala/${scheduleId}` : `#/times/${f.team}`}">${icon("chevronLeft")}</a><h1>${scheduleId ? "Editar escala" : "Nova escala"}</h1>
-      ${sched ? `<span class="tag ${sched.status === "published" ? "ok" : "gray"}">${sched.status === "published" ? "Publicada" : "Rascunho"}</span>` : ""}</div>
+      ${sched ? `<span class="tag ${sched.status === "published" ? "ok" : "gray"}">${sched.status === "published" ? "Publicada" : "Rascunho"}</span><button type="button" class="btn ghost sm" id="dupbtn">${icon("copy")} Duplicar</button>` : ""}</div>
     <div class="tabsbar etabs" role="tablist">${tabs.map(([k, l, n]) => `<button type="button" role="tab" data-etab="${k}" class="${f.tab === k ? "on" : ""}"><span class="tl">${icon(TABICO[k])}${n != null ? `<i class="cnt">${n}</i>` : ""}</span><span class="tn">${l}</span></button>`).join("")}</div>
     ${f.tab === "detalhes" ? tabDetails(team) : f.tab === "participantes" ? tabPeople() : f.tab === "musicas" ? tabSongs() : tabCues()}
     <div style="height:84px"></div>
@@ -417,6 +466,7 @@ async function editor(el, scheduleId, teamId) {
   });
   el.addEventListener("input", (e) => { if (["title", "location", "notes"].includes(e.target.name)) readForm(); if (e.target.dataset.rf) { const r = f.rehs[Number(e.target.closest("[data-reh]").dataset.reh)]; if (r) r[e.target.dataset.rf] = e.target.value; } if (e.target.name === "notes") { autosize(e.target); const c = el.querySelector("#ncount"); if (c) c.textContent = `${e.target.value.length}/500`; } if (e.target.dataset.pdesc !== undefined) f.palettes[Number(e.target.dataset.pdesc)].desc = e.target.value; });
   el.addEventListener("click", async (e) => {
+    if (e.target.closest("#dupbtn")) return duplicateSchedule(sched);
     const t = e.target.closest("button, .pcard.pslot, .slot[data-sid]"); if (!t) return;
     if (t.dataset.etab) { readForm(); if (cueMount) { cueList = cueMount.read(); cueMount = null; } f.tab = t.dataset.etab; return draw(); }
     if (t.dataset.keybtn !== undefined) return keySheet(Number(t.dataset.keybtn));
