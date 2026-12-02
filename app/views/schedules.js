@@ -700,6 +700,14 @@ async function editor(el, scheduleId, teamId) {
         if (ends_at && ends_at <= starts_at) ends_at = new Date(new Date(ends_at).getTime() + 864e5).toISOString();
         const row = { org_id: state.org.id, team_id: f.team, title: f.title.trim(), event_type: f.type || null, starts_at, ends_at, location: f.location || null, notes: f.notes || null };
         if (churchEv && !scheduleId) row.church_event_id = churchEv.id;
+        else if (di === 0 && !churchEv && !(scheduleId && sched?.church_event_id)) {   // já há um pedido da igreja a este time no mesmo dia e horário? pergunta se unifica
+          const cets = await sb.from("church_event_teams").select("event_id").eq("team_id", f.team);
+          const eids = (cets.data || []).map((x) => x.event_id);
+          const evq = eids.length ? await sb.from("church_events").select("id,title").in("id", eids).eq("starts_at", starts_at) : { data: [] };
+          const linked = (evq.data || []).length ? await sb.from("schedules").select("church_event_id").eq("team_id", f.team).in("church_event_id", evq.data.map((x) => x.id)) : { data: [] };
+          const open = (evq.data || []).find((x) => !(linked.data || []).some((l) => l.church_event_id === x.id));
+          if (open && await confirmDialog(`A igreja pediu escala para «${open.title}» neste dia e horário. Unificar esta escala com o pedido?`, "Unificar")) row.church_event_id = open.id;
+        }
         if (hasExt) { row.ask_confirmation = f.ask; row.palettes = f.palettes.filter((p) => p.colors.length).map((p) => ({ desc: p.desc.trim(), colors: p.colors })); }
         let id = orig;
         // grava como rascunho primeiro e só publica no fim (as notificações saem com a escala completa)
@@ -997,8 +1005,14 @@ async function calendar(el, scope) {
         sts.set(e.id, e.status === "published" && people_ok && songs_ok ? "ok" : "warn");
       }
     }
-    // pedido da agenda só é atendido quando a escala do dia já foi começada
-    for (const c of cev) c.done = evs.some((s) => started.has(s.id) && s.team_id === tid && (s.church_event_id === c.id || ymd(s.starts_at) === ymd(c.starts_at)));
+    // pedido da agenda só é atendido quando a escala ligada a ele já foi começada.
+    // Escala do time no mesmo dia E horário, ainda não ligada ao pedido: o líder decide se unifica (ver "data-unify").
+    const sameTime = (a, b) => new Date(a).getTime() === new Date(b).getTime();
+    for (const c of cev) {
+      c.unify = evs.find((x) => x.team_id === tid && !x.church_event_id && sameTime(x.starts_at, c.starts_at)) || null;
+      if (evs.some((x) => x.team_id === tid && x.church_event_id === c.id)) c.unify = null;
+      c.done = !c.unify && evs.some((x) => started.has(x.id) && x.team_id === tid && (x.church_event_id === c.id || (ymd(x.starts_at) === ymd(c.starts_at) && !sameTime(x.starts_at, c.starts_at))));
+    }
     // vermelho (só para quem lidera o time): evento da agenda pedido ao time e ainda sem escala
     const dayState = (key) => {
       if (!tid) return "";
@@ -1014,11 +1028,8 @@ async function calendar(el, scope) {
       const n = evs.filter((e) => ymd(e.starts_at) === key);
       cells.push(`<button class="d${key === today ? " today" : ""}${key === selDay ? " sel" : ""}${dayState(key)}" data-day="${key}">${d}<span class="marks">${n.slice(0, 3).map((e) => `<i style="background:${attr(e.teams?.accent_color || "var(--accent)")}"></i>`).join("")}</span></button>`);
     }
-    // escala vazia que coincide com um pedido da igreja não é outra escala: o pedido continua nela
-    const emptyFor = new Map();
-    for (const c of pendDay) { const e = evs.find((x) => !started.has(x.id) && x.team_id === tid && (x.church_event_id === c.id || ymd(x.starts_at) === ymd(c.starts_at)) && !emptyFor.has(x.id)); if (e) emptyFor.set(e.id, c.id); }
-    const emptyOf = (cid) => [...emptyFor].find(([, v]) => v === cid)?.[0];
-    const dayEvs = evs.filter((e) => ymd(e.starts_at) === selDay && !emptyFor.has(e.id));
+    const unifyIds = new Set(pendDay.filter((c) => c.unify).map((c) => c.unify.id));
+    const dayEvs = evs.filter((e) => ymd(e.starts_at) === selDay && !unifyIds.has(e.id));
     if (mode !== "timeline" && dayEvs.length) await enrichSchedules(dayEvs);
     const myTeamIds = new Set(state.myTeams.map((t) => t.id));
     const teamChips = (isAdmin() ? allTeams : allTeams.filter((t) => myTeamIds.has(t.id)));
@@ -1031,7 +1042,7 @@ async function calendar(el, scope) {
       ${tid && mode !== "timeline" ? `<div class="legend small muted">${canManageTeam(tid) ? `<span><i class="lg pend"></i>Escala solicitada</span>` : ""}<span><i class="lg sy"></i>Em montagem ou incompleta</span><span><i class="lg sg"></i>Completa e publicada</span></div>` : ""}
       ${inTeam && canManageTeam(state.space.id) ? `<div class="menulist"><a href="#/panorama">${icon("bars")}<span class="grow">Panorama de escalas<small>Quantas vezes cada pessoa serve no mês</small></span>${icon("chevronRight", "chev")}</a></div>` : ""}
       ${mode === "timeline" ? "" : `${dayEvs.length || pendDay.length ? `<div class="sec"><h2>${esc(cap(fDateLong(selDay + "T15:00:00Z")))}</h2></div>` : ""}
-      ${pendDay.map((c) => `<div class="pending"><div class="pt">${icon("bell")}<b>Escala solicitada</b></div><div class="prow" style="cursor:default"><span class="grow"><b>${esc(c.title)}</b><small>${fTime(c.starts_at)} · evento da igreja</small></span>${canManageTeam(tid) ? `<a class="btn primary sm" href="${emptyOf(c.id) ? `#/escala/${emptyOf(c.id)}/editar` : `#/escala/nova/${tid}?evento=${c.id}`}">${emptyOf(c.id) ? "Montar escala" : "Criar escala"}</a>` : ""}</div></div>`).join("")}
+      ${pendDay.map((c) => `<div class="pending"><div class="pt">${icon("bell")}<b>Escala solicitada</b></div><div class="prow" style="cursor:default"><span class="grow"><b>${esc(c.title)}</b><small>${fTime(c.starts_at)} · evento da igreja</small></span>${canManageTeam(tid) && !c.unify ? `<a class="btn primary sm" href="#/escala/nova/${tid}?evento=${c.id}">Criar escala</a>` : ""}</div>${c.unify && canManageTeam(tid) ? `<p class="small mt-s">Já existe a escala <b>${esc(c.unify.title)}</b> neste dia e horário. Quer unificar com o pedido da igreja?</p><div class="row gap wrap"><button class="btn primary sm" data-unify="${c.unify.id}:${c.id}">Unificar</button><a class="btn ghost sm" href="#/escala/${c.unify.id}">Abrir escala</a><a class="btn ghost sm" href="#/escala/nova/${tid}?evento=${c.id}">Criar outra</a></div>` : ""}</div>`).join("")}
       ${dayEvs.map((s) => schedRow(s)).join("")}`}`;
   }
   async function loadExtra(ids) {
@@ -1091,6 +1102,8 @@ async function calendar(el, scope) {
   el.addEventListener("click", (e) => {
     const m = e.target.closest("[data-m]"); if (m) { month.setMonth(month.getMonth() + Number(m.dataset.m)); selDay = ymd(month); return draw(); }
     const d = e.target.closest("[data-day]"); if (d) { selDay = d.dataset.day; draw(); }
+    const un = e.target.closest("[data-unify]");
+    if (un) { const [sid, cid] = un.dataset.unify.split(":"); busy(un); sb.from("schedules").update({ church_event_id: cid }).eq("id", sid).then((r) => { if (r.error) { busy(un, false); return toast(errMsg(r.error), "err"); } toast("Escala unificada com o pedido da igreja."); draw(); }); return; }
     if (e.target.closest("#modebtn")) { mode = mode === "timeline" ? "calendar" : "timeline"; try { localStorage.setItem(MODE_KEY, mode); } catch {} draw(); }
   });
   await draw();

@@ -73,6 +73,20 @@ describe("coordenador de agenda", () => {
     expect((await lider.api.rpc("my_pending_scales")).data).toHaveLength(0);
   });
 
+  test("escala do time no mesmo dia e horário só atende o pedido depois de unificar", async () => {
+    const t20 = when(20); const e2 = await mk(coord.api, { title: "Culto extra", starts_at: t20 }); const eid = e2.data[0].id;
+    expect((await coord.api.post("church_event_teams", { event_id: eid, team_id: louvor, org_id: org })).status).toBe(201);
+    const pend = async () => (await lider.api.rpc("my_pending_scales")).data.filter((p: any) => p.event_id === eid).length;
+    expect(await pend()).toBe(1);
+    const s = await lider.api.post("schedules", { org_id: org, team_id: louvor, title: "Minha escala", starts_at: t20, created_by: lider.id });
+    const sid = Array.isArray(s.data) ? s.data[0].id : s.data.id;
+    await lider.api.post("schedule_assignments", { schedule_id: sid, org_id: org, team_id: louvor, user_id: lider.id });
+    expect(await pend()).toBe(1);   // mesmo horário, ainda não unificada: continua pedido
+    expect((await lider.api.patch(`schedules?id=eq.${sid}`, { church_event_id: eid })).ok).toBe(true);
+    expect(await pend()).toBe(0);   // unificada: atendeu
+    await lider.api.del(`schedules?id=eq.${sid}`); await coord.api.del(`church_events?id=eq.${eid}`);
+  });
+
   test("lembrete diário: só de 7 dias antes em diante, uma vez por dia, só quem ainda não criou a escala", async () => {
     const svc = await serviceKey();
     const call = () => fetch((process.env.REST_URL ?? "http://127.0.0.1:3000") + "/rpc/remind_pending_scales", { method: "POST", headers: { Authorization: `Bearer ${svc}`, apikey: svc, "Content-Type": "application/json" }, body: "{}" }).then((r) => r.json());

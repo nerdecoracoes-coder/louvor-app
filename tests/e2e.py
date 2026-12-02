@@ -788,6 +788,22 @@ with sync_playwright() as pw:
     bruno.goto(f"{BASE}/#/times/{louvor_id}/escalas"); bruno.reload(); expect(bruno.locator(".cal .d.sy, .cal .d.sg").first).to_be_visible(timeout=10000)
     expect(bruno.locator(".cal .d.pend")).to_have_count(0)
     ok("escala vazia continua como solicitada (vermelho); depois de começar a montar o dia fica amarelo ou verde")
+    # escala do time no mesmo dia e horário de um pedido: o app pergunta se unifica
+    def pq(q): return subprocess.run(["psql", "-At", "-c", q], env=envp, capture_output=True, text=True, check=True).stdout.strip().splitlines()
+    T = "date_trunc('month', now()) + interval '20 days 11 hours'"
+    uev = pq(f"insert into church_events (org_id, title, kind, starts_at, created_by) select org_id, 'Culto unificar', 'culto', {T}, (select user_id from team_members where team_id = s.team_id limit 1) from schedules s where s.id = '{sid_e}' returning id")[0]
+    subprocess.run(["psql", "-q", "-c", f"insert into church_event_teams (event_id, team_id, org_id) select '{uev}', team_id, org_id from schedules where id = '{sid_e}'"], env=envp, check=True)
+    usid = pq(f"insert into schedules (org_id, team_id, title, starts_at, status) select org_id, team_id, 'Escala própria', {T}, 'published' from schedules where id = '{sid_e}' returning id")[0]
+    subprocess.run(["psql", "-q", "-c", f"insert into schedule_assignments (schedule_id, org_id, team_id, user_id) select '{usid}', org_id, team_id, (select user_id from team_members where team_id = s.team_id limit 1) from schedules s where s.id = '{usid}'"], env=envp, check=True)
+    bruno.goto(f"{BASE}/#/times/{louvor_id}/escalas"); bruno.reload()
+    bruno.locator(".cal .d.pend").last.click()
+    expect(bruno.locator("[data-unify]")).to_be_visible(timeout=10000)
+    expect(bruno.locator(".pending")).to_contain_text("Já existe a escala")
+    bruno.locator("[data-unify]").click(); expect(bruno.locator(".toast").first).to_be_visible(timeout=10000)
+    expect(bruno.locator("[data-unify]")).to_have_count(0, timeout=10000)
+    assert pq(f"select church_event_id from schedules where id = '{usid}'")[0] == uev
+    subprocess.run(["psql", "-q", "-c", f"delete from schedules where id = '{usid}'; delete from church_events where id = '{uev}'"], env=envp, check=True)
+    ok("escala no mesmo dia e horário do pedido: o app oferece unificar e liga a escala ao evento")
     ana.goto(f"{BASE}/#/agenda"); expect(ana.locator(".cal")).to_be_visible(timeout=10000); ana.locator("#modebtn").click(); expect(ana.locator(".cal")).to_have_count(0)
     expect(ana.locator(".evt", has_text="Culto de celebração").first).to_be_visible(); ana.locator("#modebtn").click()
     ok("agenda da igreja em calendário e em lista")
