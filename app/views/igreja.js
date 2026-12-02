@@ -105,8 +105,8 @@ export async function pendingScalesCard(teamId = null) {
   const r = await sb.rpc("my_pending_scales");
   const rows = (r.error ? [] : r.data || []).filter((p) => (!teamId || p.team_id === teamId) && (state.orgTeams || []).some((t) => t.id === p.team_id));   // só times da igreja aberta
   if (!rows.length) return "";
-  return `<div class="pending" role="alert"><div class="pt">${icon("bell")}<b>${rows.length === 1 ? "Escala solicitada" : `Escalas solicitadas (${rows.length})`}</b></div>
-    ${rows.map((p) => `<a class="prow" href="#/escala/nova/${p.team_id}?evento=${p.event_id}"><span class="grow"><b>${esc(p.title)}</b><small>${esc(fDateLong(p.starts_at))} · ${fTime(p.starts_at)}${teamId ? "" : ` · ${esc(p.team_name)}`}</small></span><span class="go">Criar escala ${icon("chevronRight")}</span></a>`).join("")}</div>`;
+  const lnk = teamId ? `#/times/${teamId}/escalas` : "#/home";
+  return `<a class="pending" role="alert" href="${lnk}" style="display:block;text-decoration:none;color:inherit"><div class="pt">${icon("bell")}<b>${rows.length === 1 ? "Escala solicitada (1)" : `Escalas solicitadas (${rows.length})`}</b><span class="go" style="margin-left:auto">Ver mais ${icon("chevronRight")}</span></div></a>`;
 }
 
 // Agenda da igreja: calendário do mês (ou lista), botão de adicionar, como nas escalas dos times

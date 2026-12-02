@@ -770,10 +770,10 @@ with sync_playwright() as pw:
     bruno.goto(BASE + "/#/igreja"); bruno.reload(); expect(bruno.locator("#view h1, #view .hero").first).to_be_visible(timeout=10000)
     assert bruno.locator(".pending").count() == 0   # a página da igreja é comum a todos: o pedido de escala fica dentro do time
     bruno.goto(BASE + "/#/"); bruno.locator("[data-act=space]").click(); bruno.locator(f".sheet [data-space='{louvor_id}']").click()   # entra no time: o pedido de escala só aparece lá
-    expect(bruno.locator(".pending", has_text="Culto de celebração")).to_be_visible(timeout=10000)
-    expect(bruno.locator(".pending")).to_contain_text("Escala solicitada")
-    bruno.locator(".pending .prow").first.click(); expect(bruno.locator("input[name=title]")).to_have_value("Culto de celebração", timeout=10000)
-    ok("líder do ministério vê o aviso vermelho e abre a escala já com o evento")
+    expect(bruno.locator(".pending")).to_contain_text("Escala solicitada", timeout=10000)
+    expect(bruno.locator(".pending")).to_contain_text("Ver mais"); assert bruno.locator(".pending .prow").count() == 0   # só o resumo, sem a lista
+    bruno.locator(".pending").click(); bruno.wait_for_url("**/escalas", timeout=10000); expect(bruno.locator(".cal .d.pend")).to_have_count(1, timeout=10000)
+    ok("líder do ministério vê o cartão vermelho com a contagem e 'Ver mais' leva ao calendário de escalas")
     bruno.goto(f"{BASE}/#/times/{louvor_id}/escalas"); expect(bruno.locator(".cal .d.pend")).to_have_count(1, timeout=10000)
     bruno.locator(".cal .d.pend").click(); expect(bruno.locator(".pending", has_text="Culto de celebração")).to_be_visible()
     assert bruno.locator("text=Eventos da igreja com este time").count() == 0 and bruno.locator("text=Todos do mês").count() == 0
