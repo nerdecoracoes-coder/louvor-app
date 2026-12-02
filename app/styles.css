@@ -1687,3 +1687,7 @@ label.li input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--a
 .btn.sm, .chip { position: relative; }
 .btn.sm::after { content: ""; position: absolute; left: 0; right: 0; top: -4px; bottom: -4px; }
 .chip::after { content: ""; position: absolute; left: 0; right: 0; top: -5px; bottom: -5px; }
+
+/* Carrosséis alinhados à margem da tela: o encaixe (snap) respeita o mesmo recuo do conteúdo */
+.carousel, .scards, .bdays { scroll-padding-inline: 20px; }
+@media (max-width: 520px) { .carousel, .scards, .bdays { scroll-padding-inline: 16px; } }
