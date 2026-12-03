@@ -36,6 +36,7 @@ jobs:
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          GH_DISPATCH_TOKEN: ${{ secrets.GH_DISPATCH_TOKEN }}
           VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
@@ -48,6 +49,11 @@ jobs:
           if [ -n "$R2_BUCKET" ] && [ -n "$R2_ACCESS_KEY_ID" ]; then
             supabase secrets set --project-ref "$PROJECT_REF" R2_ACCOUNT_ID="$R2_ACCOUNT_ID" R2_BUCKET="$R2_BUCKET" R2_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" R2_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" --yes
             echo "R2 configurado."
+          fi
+          # dispara a versão leve logo depois de importar do Drive, quando o token existir
+          if [ -n "$GH_DISPATCH_TOKEN" ]; then
+            supabase secrets set --project-ref "$PROJECT_REF" GH_DISPATCH_TOKEN="$GH_DISPATCH_TOKEN" --yes
+            echo "Disparo da versão leve configurado."
           fi
           # aviso no celular (push), quando configurado
           if [ -n "$VAPID_PUBLIC_KEY" ] && [ -n "$VAPID_PRIVATE_KEY" ]; then

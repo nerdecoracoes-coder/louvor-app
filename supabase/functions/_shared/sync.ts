@@ -30,6 +30,7 @@ export interface SyncDeps {
   concurrency?: number;
   timeBudgetMs?: number;        // depois disso, não começa projetos novos (o resto fica para a próxima rodada)
   projectConcurrency?: number;  // projetos processados ao mesmo tempo
+  afterImport?: () => Promise<unknown>;   // chamado ao terminar uma rodada que importou músicas (dispara a versão leve); nunca derruba a rodada
 }
 // muda quando a leitura dos nomes ganha uma regra nova: todas as músicas são relidas uma vez
 const NAMING_V = "naming3-pronta\n";
@@ -288,6 +289,7 @@ export async function syncOrg(deps: SyncDeps, orgId: string, trigger: string): P
     const status = stats.errors ? "partial" : "ok";
     await db.updateQuiet("sync_runs", `id=eq.${run.id}`, { status, finished_at: now().toISOString(), stats });
     await db.updateQuiet("drive_integrations", `org_id=eq.${orgId}`, { status: "connected", last_sync_at: now().toISOString(), last_success_at: now().toISOString(), last_error: null });
+    if (stats.created + stats.updated > 0 && deps.afterImport) await Promise.resolve(deps.afterImport()).catch(() => {});
     return stats;
   } catch (e) {
     const msg = String((e as Error).message ?? e);

@@ -12,6 +12,7 @@ export interface Env {
   cronSecret?: string;     // CRON_SECRET (agendamento)
   publicUrl?: string;      // URL pública desta função, para o aviso de alterações do Drive
   drive: () => DriveClient;
+  afterImport?: () => Promise<unknown>;   // dispara a versão leve depois de importar (ver light.ts)
   storage?: string;        // <SUPABASE_URL>/storage/v1 (padrão: derivado de rest)
   publicStorage?: string;  // endereço público do armazenamento, se diferente
   r2?: R2Config | null;    // Cloudflare R2 (versão leve das faixas); sem ele o player usa o WAV do Drive
@@ -89,7 +90,7 @@ export async function handleSync(req: Request, env: Env): Promise<Response> {
     if (req.headers.get("x-goog-resource-state") === "sync") return new Response("ok");
     // o aviso do Drive não diz qual pasta mudou; sincroniza todas as organizações ligadas (é barato quando nada mudou)
     const all: any[] = await db.select("drive_integrations", "status=neq.paused&select=org_id");
-    const job = (async () => { for (const i of all) continueIfQueued(env, await syncOrg({ db, drive: env.drive(), covers: coverStore(env) }, i.org_id, "webhook").catch(() => null)); })();
+    const job = (async () => { for (const i of all) continueIfQueued(env, await syncOrg({ db, drive: env.drive(), covers: coverStore(env), afterImport: env.afterImport }, i.org_id, "webhook").catch(() => null)); })();
     if (env.background) { env.background(job); return new Response("accepted", { status: 202 }); }
     await job; return new Response("ok");
   }
@@ -121,7 +122,7 @@ export async function handleSync(req: Request, env: Env): Promise<Response> {
     const depth = Math.max(0, parseInt(url.searchParams.get("chain") ?? "0", 10) || 0);
     const job = async () => {
       for (const i of all) {
-        try { results[i.org_id] = await syncOrg({ db, drive: env.drive(), covers: coverStore(env) }, i.org_id, "cron"); continueIfQueued(env, results[i.org_id], depth); }
+        try { results[i.org_id] = await syncOrg({ db, drive: env.drive(), covers: coverStore(env), afterImport: env.afterImport }, i.org_id, "cron"); continueIfQueued(env, results[i.org_id], depth); }
         catch (e) { results[i.org_id] = { error: String((e as Error).message) }; }
         await ensureWatch(env, db, i).catch(() => null);
       }
@@ -179,7 +180,7 @@ export async function handleSync(req: Request, env: Env): Promise<Response> {
       last_error: null, connected_at: new Date().toISOString(), watch_channel_id: null, watch_token: null, watch_expires_at: null,
     }, "org_id");
     await ensureWatch(env, db, integ).catch((e) => warnings.push(`Aviso automático de alterações indisponível (${(e as Error).message}); a verificação periódica continua ativa.`));
-    const job = syncOrg({ db, drive, covers: coverStore(env) }, orgId, "connect").then((st) => { continueIfQueued(env, st); return st; });
+    const job = syncOrg({ db, drive, covers: coverStore(env), afterImport: env.afterImport }, orgId, "connect").then((st) => { continueIfQueued(env, st); return st; });
     if (env.background) { env.background(job.catch(() => {})); return json({ ok: true, folder: f.name, warnings, started: true }); }
     const stats = await job.catch((e) => ({ error: String((e as Error).message) }));
     return json({ ok: true, folder: f.name, warnings, stats });
@@ -189,7 +190,7 @@ export async function handleSync(req: Request, env: Env): Promise<Response> {
       await db.update("songs", `id=eq.${body.song_id}&org_id=eq.${orgId}`, { next_retry_at: null, drive_signature: null });
     }
     try {
-      const stats = await syncOrg({ db, drive: env.drive(), covers: coverStore(env) }, orgId, "manual");
+      const stats = await syncOrg({ db, drive: env.drive(), covers: coverStore(env), afterImport: env.afterImport }, orgId, "manual");
       if (stats.busy) return json({ error: "Já existe uma sincronização em andamento. Aguarde um pouco e tente de novo." }, 409);
       continueIfQueued(env, stats);
       return json({ ok: true, stats });
