@@ -818,6 +818,12 @@ with sync_playwright() as pw:
     expect(bruno.locator(".inplaycard")).to_contain_text("Ninguém vinculado ainda")
     subprocess.run(["psql", "-q", "-c", f"delete from org_products where product = 'inplay' and org_id = (select org_id from teams where id = '{louvor_id}')"], env=envp, check=True)
     ok("In Play: bloco do código só com o produto ligado; líder vê, redefine e vê os vinculados")
+    # insound: cartão próprio, igual ao do In Play; com os dois produtos aparecem os dois
+    subprocess.run(["psql", "-q", "-c", f"insert into org_products (org_id, product) select org_id, p from teams, unnest(array['inplay','insound']) p where id = '{louvor_id}'"], env=envp, check=True)
+    bruno.goto(f"{BASE}/#/times/{louvor_id}/config"); bruno.reload(); expect(bruno.locator(".inplaycard .ipcode")).to_be_visible(timeout=10000); expect(bruno.locator(".insoundcard .ipcode")).to_be_visible(timeout=10000)
+    expect(bruno.locator(".insoundcard")).to_contain_text("Código insound")
+    subprocess.run(["psql", "-q", "-c", f"delete from org_products where org_id = (select org_id from teams where id = '{louvor_id}')"], env=envp, check=True)
+    ok("insound: cartão do código aparece junto com o do In Play quando a igreja tem os dois")
     ana.goto(f"{BASE}/#/agenda"); expect(ana.locator(".cal")).to_be_visible(timeout=10000); ana.locator("#modebtn").click(); expect(ana.locator(".cal")).to_have_count(0)
     expect(ana.locator(".evt", has_text="Culto de celebração").first).to_be_visible(); ana.locator("#modebtn").click()
     ok("agenda da igreja em calendário e em lista")

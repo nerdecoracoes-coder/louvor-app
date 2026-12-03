@@ -429,7 +429,7 @@ async function teamSettings(id, el) {
     <a class="btn ghost sm" href="#/org/drive">${icon("cloud")} Abrir</a></div></div>` : ""}
   ${isAdmin() ? `<div class="card mt"><h3 class="danger-t" style="font-size:16px">Excluir time</h3><p class="small muted">Remove o time, suas escalas, chat e arquivos. As contas dos integrantes continuam existindo.</p><button class="btn danger sm" id="del">${icon("trash")} Excluir time</button></div>` : ""}`;
   const form = el.querySelector("#f"); bindColor(form, "color"); bindType(form); bindFeatures(form, isAdmin());
-  import("./inplay.js").then((m) => m.teamCard(team, el)).catch((e) => console.warn(e));
+  import("./inplay.js").then(async (m) => { await m.teamCard(team, el); await m.insoundCard(team, el); }).catch((e) => console.warn(e));
   if (el.querySelector("#chk")) checklistEditor(team, el.querySelector("#chk")).catch((e) => console.warn(e));
   let logo = team.logo_url;
   el.querySelector("#up").onclick = async () => {
