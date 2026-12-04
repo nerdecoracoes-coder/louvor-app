@@ -240,6 +240,10 @@ export async function handleMedia(req: Request, env: Env): Promise<Response> {
   if (!fileId || !jwt) return json({ error: "unauthorized" }, 401);
   const ok = await asUser(env.rest, env.anonKey, jwt, "can_read_drive_file", { p_file_id: fileId });
   if (ok !== true) return json({ error: "forbidden" }, 403);
+  // Proteção de tráfego: o WAV original NÃO passa por aqui enquanto a versão leve não existir (um WAV de multipista
+  // gasta centenas de MB do limite de egress do Supabase). O player espera a conversão e toca pelo Cloudflare.
+  const ready = await new Db(env.rest, env.serviceKey).one("light_audio", `drive_file_id=eq.${encodeURIComponent(fileId)}&key=not.is.null&select=key`);
+  if (!ready) return json({ error: "preparando", message: "A versão leve desta faixa ainda está sendo preparada." }, 425);
   const upstream = await env.drive().media(fileId, req.headers.get("range"));
   const h = new Headers(CORS);
   for (const k of ["content-type", "content-length", "content-range"]) { const v = upstream.headers.get(k); if (v) h.set(k, v); }

@@ -81,6 +81,13 @@ describe("drive-media", () => {
     fileId = m.drive_file_id; size = m.size;
   });
   const get = (jwt: string | null, range?: string) => handleMedia(new Request(`http://x/drive-media?file=${fileId}`, { headers: { ...(jwt ? { Authorization: `Bearer ${jwt}` } : {}), ...(range ? { Range: range } : {}) } }), env);
+  test("sem versão leve o WAV não é servido (protege o limite de tráfego); com ela, volta a funcionar", async () => {
+    const r = await get(member.api.token, "bytes=44-1043");
+    expect(r.status).toBe(425);
+    expect((await r.json()).error).toBe("preparando");
+    const db = new Db(REST, env.serviceKey);
+    await db.upsertQuiet("light_audio", [{ org_id: org, drive_file_id: fileId, src: "teste", key: "audio/teste.opus", info: {}, bytes: 1 }], "drive_file_id,src");
+  });
   test("integrante recebe só o intervalo de bytes pedido", async () => {
     const r = await get(member.api.token, "bytes=44-1043");
     expect(r.status).toBe(206);

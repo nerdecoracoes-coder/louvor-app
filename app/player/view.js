@@ -41,13 +41,14 @@ export async function openPlayer(songId, tomParam = null, opts = {}) {
   document.addEventListener("visibilitychange", onVis);
   const ctrl = { destroy() { flushUsage(); clearInterval(usageT); document.removeEventListener("visibilitychange", onVis); engine?.destroy(); cancelAnimationFrame(raf); clearTimeout(saveT); root.remove(); document.body.classList.remove("noscroll"); window.__player = null; } };
   current = ctrl;
-  let engine = null, raf = 0, saveT = 0;
+  let engine = null, raf = 0, saveT = 0, projId = null;
   root.querySelector("[data-x]").onclick = close;
   function close() { if (history.length > 1 && location.hash.startsWith("#/player/")) history.back(); else { location.hash = "/musicas"; } }
 
   try {
     const song = await must(sb.from("songs").select("*").eq("id", songId).maybeSingle());
     if (!song) throw new Error("Música não encontrada.");
+    projId = song.current_project_id;
     if (lista) {
       const rows = (await sb.from("schedule_songs").select("song_id,song_key,songs(status,current_project_id,song_key)").eq("schedule_id", lista).order("position")).data || [];
       queue = rows.filter((r) => r.song_id && r.songs && r.songs.status === "ready" && r.songs.current_project_id).map((r) => ({ id: r.song_id, key: r.song_key || r.songs.song_key || null }));
@@ -73,6 +74,9 @@ export async function openPlayer(songId, tomParam = null, opts = {}) {
     marks.versaoLeve = Math.round(performance.now() - T0);
     for (const m of media) if (light[m.drive_file_id]) m.light = light[m.drive_file_id];
     if (current !== ctrl) return;
+    // sem versão leve não toca: o WAV original pesa centenas de MB e gastaria o limite de tráfego do servidor
+    const pend = media.filter((m) => !m.light).length;
+    if (pend) { const e = new Error(`${pend} de ${media.length} faixas ainda estão sendo preparadas. Isso costuma levar de 5 a 10 minutos depois de enviar para o Drive. Tente de novo daqui a pouco.`); e.preparing = true; throw e; }
     const mediaBase = sb.functions.url("drive-media");
     engine = new Engine({
       project, tracks, markers: markers.map((m) => ({ ...m, position: Number(m.position), end_position: m.end_position == null ? null : Number(m.end_position) })),
@@ -86,12 +90,12 @@ export async function openPlayer(songId, tomParam = null, opts = {}) {
     engine.timings = marks; engine.t0open = T0;
     window.__player = engine;
     engine.peaksP = engine.loadPeaks();
-    const nLight = media.filter((m) => m.light).length;
-    if (media.length && nLight < media.length) toast(`${media.length - nLight} de ${media.length} faixas ainda estão sendo otimizadas; esta música pode abrir mais devagar.`);
     build(root, song, project, engine);
   } catch (e) {
-    root.innerHTML = `<div class="backdrop"></div><div class="ph"><button class="back" data-x>${icon("chevronDown")}</button></div><div class="empty">${icon("alert")}<b>Não foi possível abrir o player</b><p>${esc(errMsg(e))}</p></div>`;
+    root.innerHTML = `<div class="backdrop"></div><div class="ph"><button class="back" data-x>${icon("chevronDown")}</button></div><div class="empty">${icon(e.preparing ? "refresh" : "alert")}<b>${e.preparing ? "Preparando a música" : "Não foi possível abrir o player"}</b><p>${esc(errMsg(e))}</p>${e.preparing ? `<button class="btn" data-retry>Tentar de novo</button>` : ""}</div>`;
     root.querySelector("[data-x]").onclick = close;
+    const rt = root.querySelector("[data-retry]");
+    if (rt) rt.onclick = () => { manifest(projId, { maxAge: 0 }).finally(() => openPlayer(songId, tomParam, opts).catch((x) => toast(errMsg(x), "err"))); };
     return;
   }
 
