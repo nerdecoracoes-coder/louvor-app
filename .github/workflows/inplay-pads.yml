@@ -1,0 +1,22 @@
+# TAREFA ÚNICA do In Play (autorizada pelo dono): versões leves da pasta "Pads Cópia". Só leitura no Drive; resultado só como
+# artefato privado (1 dia). Será apagada depois de usada.
+name: In Play - pads (uma vez)
+on:
+  workflow_dispatch:
+jobs:
+  pads:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GOOGLE_SERVICE_ACCOUNT: ${{ secrets.GOOGLE_SERVICE_ACCOUNT }}
+      ROOT_FOLDER: 1AL-R-puPlEVa78rZ--N2_FarGwgUwpd3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: (which ffmpeg && ffmpeg -hide_banner -encoders | grep -q libopus) || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+      - run: bun tools/inplay-pads/pads.ts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pads-leves
+          path: saida/
+          retention-days: 1
