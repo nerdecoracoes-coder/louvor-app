@@ -32,3 +32,9 @@ Status: **rascunho de requisitos, nada implementado.** O dono quer acrescentar m
 - Uma escala exportada pequena (2 ou 3 músicas, uma com refrão repetido) e um arquivo `.pro` avulso da pasta.
 - Confirmação sobre o Google Drive para computador no Mac da igreja.
 - Os pontos extras que ele ainda quer acrescentar.
+
+## Acréscimo (07/12/2026): partes e arranjos
+- O Somos precisa que o programa entenda a música **por partes** (verso, refrão, ponte...) e a **ordem** montada para o culto (ex.: verso, refrão, refrão, ponte, refrão). O programa deve ler essa ordem sozinho ao abrir a escala, sem ninguém remontar.
+- Ideia: no ProPresenter 7 a música tem **grupos** (as partes, com nome) e **arranjos** (uma ordem dos grupos, que pode repetir). O arranjo montado no Somos para aquela escala vira um arranjo da música dentro do arquivo da escala. A confirmar no teste com arquivos reais.
+- Se as músicas atuais da igreja estão salvas como slides soltos, sem grupos nomeados, será preciso uma **conversão única** (dono aceita atualizar o jeito como as letras são salvas na igreja). O Somos pode propor a divisão em partes automaticamente e a pessoa confere.
+- Holyrics: verificar se tem equivalente de partes/ordem.
