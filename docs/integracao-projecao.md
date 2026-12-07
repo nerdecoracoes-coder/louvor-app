@@ -57,3 +57,8 @@ Status: **rascunho de requisitos, nada implementado.** O dono quer acrescentar m
   3. **Pasta no Google Drive** (se o programa aceitar a biblioteca lá): sincroniza sem ninguém abrir o Somos.
   4. **Holyrics:** verificar se a API local pode ser usada a partir do navegador (https -> http local, CORS); senão, arquivo.
 - Consequência aceita: em casa o Somos mostra a **última sincronização** (a biblioteca muda pouco); as correções feitas em casa chegam ao programa na próxima vez que o Somos abrir no computador da projeção.
+
+## Pesquisa (07/12/2026): formato do ProPresenter é documentado pela comunidade
+- `.pro` = protobuf (`rv.data.Presentation`): `cue_groups` (partes, com nome), `cues` (slides), `arrangements` (ordem dos grupos). `.proplaylist` = ZIP64 sem compressão com um arquivo `data` (protobuf da lista) + os `.pro` embutidos. Definições: github.com/greyshirtguy/ProPresenter7-Proto (MIT); implementação de leitura/geração em PHP: propresenter-php (stadtmission-butzbach).
+- Limite conhecido: as definições são engenharia reversa e incompletas; decodificar e recodificar um `.pro` existente **perde campos desconhecidos**. Regra: nunca regravar por cima de música existente da igreja por decodificar/recodificar; gerar música nova/embutida, ou alterar só os bytes necessários. Validar tudo com arquivos reais da igreja antes de confiar.
+- Estado atual do Somos: letras já têm partes (`songs.lyrics.blocks`: id, label, text) e a mídia tem sua versão por time (`lyric_slides`: team_id, song_id, blocks, style). Falta: arranjo **por escala** (ordem e repetições) -> exige tabela nova (aguarda aprovação).
