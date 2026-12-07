@@ -6,11 +6,8 @@ const dia = (d) => new Date(d).toLocaleDateString("pt-BR");
 const CARDS = {
   inplay: { types: ["louvor"], title: "In Play", fn: "inplay", intro: "Quem usa o In Play digita este código e passa a ver as escalas e as músicas do time.", cls: "inplaycard",
     msg: (team, code) => `Para ver as escalas do ${team.name} no In Play, entre no app e use o código ${code} em ☰ → Times do Somos`, who: "Vinculados ao In Play", rm: "Ela perde o acesso às escalas e músicas do time." },
-  insound: { types: ["louvor", "multimidia"], title: "Código insound", fn: "insound", intro: "Quem usa o insound by Somos digita este código e passa a controlar a mesa de som do time.", cls: "insoundcard",
-    msg: (team, code) => `Para vincular o insound ao time ${team.name}, entre no app e use o código ${code}`, who: "Vinculados ao insound", rm: "Ela perde o acesso ao insound deste time." },
 };
 export const teamCard = (team, el) => productCard("inplay", team, el);
-export const insoundCard = (team, el) => productCard("insound", team, el);
 
 async function productCard(product, team, el) {
   const C = CARDS[product];
