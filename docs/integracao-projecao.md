@@ -96,3 +96,15 @@ Status: **planejamento pausado a pedido do dono. Nada foi construído. Nenhuma t
 1. Dono envia: versão do ProPresenter; escala exportada (2–3 músicas, uma com refrão repetido); um `.pro` avulso; confirma Google Drive para computador no Mac da igreja.
 2. Dono aprova a tabela nova `arranjo_escala` (só adição; ordem das partes por música por escala; mesmas regras de acesso de `lyric_slides`). Aprovação ainda **não** dada.
 3. Etapas: (1) tela de ordem das partes por escala + conferência de nomes de grupos; (2) gerar arquivo da escala; (3) leitura da pasta pelo navegador; (4) edição definitiva e volta para a pasta; (5) Holyrics.
+
+---
+## Revisão do caminho (07/12/2026, tarde): API oficial do ProPresenter (7.9+)
+- A API de rede do ProPresenter (Preferências > Rede, porta padrão 50000) **lê**: bibliotecas e músicas de cada biblioteca; por música, grupos (nome), slides (texto, rótulo, notas), lista de arranjos e arranjo atual. Também **cria playlists** e adiciona músicas com `arrangement_uuid`.
+- Limites relatados por quem testou em ProPresenter real: **nenhuma chamada grava música** (não cria música, grupo nem arranjo); o `arrangement_uuid` precisa ser um arranjo que **já existe** na música; outros valores são ignorados. A confirmar na versão da igreja.
+- Divisão por risco:
+  1. Ler biblioteca/letras/grupos: API (só leitura, sem tocar nos arquivos) ou arquivos.
+  2. Abrir a escala inteira de uma vez: criar playlist pela API com as músicas existentes (sem gravar arquivo).
+  3. Ordem própria do culto (refrão 2x, ir à ponte): exige arranjo existente na música -> única operação que grava em música existente (arranjo reservado "Somos", reescrito a cada escala). Músicas na ordem normal não precisam disso.
+  4. Música nova: criar arquivo `.pro` novo e importar (não sobrescreve nada).
+  5. Medley: dois itens na escala, cada um com arranjo parcial; ou música combinada nova.
+- A testar na igreja: se o navegador (Chrome) do computador da projeção consegue chamar a API local (https -> http local, CORS); versão do ProPresenter >= 7.9.
