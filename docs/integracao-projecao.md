@@ -48,3 +48,12 @@ Status: **rascunho de requisitos, nada implementado.** O dono quer acrescentar m
 ## Revisão (07/12/2026): ordem dos caminhos
 - Recomendação revisada: **testar B primeiro** (biblioteca do ProPresenter dentro de pasta do Google Drive para computador, em modo espelhado), se o ProPresenter aceitar mudar o local da biblioteca. A fica como plano B (também necessário para o Holyrics, cuja biblioteca é cifrada).
 - Riscos do B a testar: Drive em modo "stream" deixa arquivo só online (usar espelhar); conflito de edição gera cópia "conflicted" sem aviso; Somos gravando enquanto o programa tem a música aberta; sincronização lenta/offline. Vantagens do B: nada para instalar/manter, histórico de versões do Drive como cópia de segurança.
+
+## Princípio (07/12/2026): sem instalar programa nosso
+- Outras igrejas não vão instalar programa. Solução precisa ser prática para qualquer igreja. **Evitar o conector (A)** como caminho principal.
+- Camadas, da mais universal para a mais automática:
+  1. **Arquivo:** o Somos gera o arquivo da escala (e músicas ajustadas) para importar no programa; e lê arquivos exportados. Serve a qualquer programa, sem instalar nada.
+  2. **Pasta pelo navegador:** o próprio Somos, aberto no Chrome/Edge do computador da projeção, pede permissão uma vez para a pasta da biblioteca; lê, grava as correções aprovadas em casa (com cópia do original) e atualiza o índice. Sem instalação, Mac e Windows. Limites: só Chrome/Edge (não Safari, não celular); só sincroniza enquanto o Somos está aberto nesse computador (o multimídia já abre a escala no culto).
+  3. **Pasta no Google Drive** (se o programa aceitar a biblioteca lá): sincroniza sem ninguém abrir o Somos.
+  4. **Holyrics:** verificar se a API local pode ser usada a partir do navegador (https -> http local, CORS); senão, arquivo.
+- Consequência aceita: em casa o Somos mostra a **última sincronização** (a biblioteca muda pouco); as correções feitas em casa chegam ao programa na próxima vez que o Somos abrir no computador da projeção.
