@@ -1,0 +1,34 @@
+# Integração do Somos com programas de projeção (ProPresenter e Holyrics)
+
+Status: **rascunho de requisitos, nada implementado.** O dono quer acrescentar mais pontos antes de fecharmos o desenho definitivo. Não construir antes disso. Tabelas novas no banco só com aprovação.
+
+## Contexto
+- Igreja do dono: ProPresenter 7 em Mac. Outras igrejas: Holyrics. Também precisa funcionar em Windows.
+- O time de multimídia já tem a simulação do ProPresenter em `app/views/letras.js`.
+- O Somos **não** deve mandar letras de forma geral para os programas. Ele faz os programas entenderem quais são as músicas da escala e abrirem as que já existem. Só as músicas que ainda não existem lá vão com a letra.
+
+## Fluxo desejado (definido pelo dono em 07/12/2026)
+1. **O Somos lê a pasta da biblioteca do programa:** nome, letra e divisão em partes (verso, refrão, ponte) de cada música. Fica atualizado mesmo que ninguém abra o Somos no computador da igreja. Não basta ler os nomes.
+2. **Em casa, no celular, a pessoa escalada abre a escala:**
+   - vê o status de cada música: está na pasta ou falta;
+   - ao tocar numa música que existe, ela abre no simulador com a letra que está no programa;
+   - ela ajusta **só para aquela escala** (ex.: repetir o refrão 3 vezes, tirar uma parte, mudar a ordem). A música original da pasta nunca é alterada;
+   - ao tocar numa música que falta, cadastra a letra do zero.
+3. **Na igreja, com um toque,** o Somos gera o arquivo da escala já com tudo o que foi ajustado em casa, e o programa abre. Objetivo central do Somos: o serviço já chega adiantado.
+
+## Decisões técnicas e pontos em aberto
+- Como o Somos lê a pasta sem ninguém no computador:
+  - **A.** programa pequeno (conector) para Mac e Windows, em segundo plano, que envia nome e conteúdo ao Somos (serve também para o Holyrics);
+  - **B.** pasta do ProPresenter sincronizada pelo Google Drive para computador, lida pela integração de Drive que o Somos já usa.
+  - Recomendação: testar B primeiro; se não servir, A. Pergunta aberta: o Mac da igreja tem Google Drive para computador com a conta usada pelo Somos?
+- As músicas ajustadas precisam ir **embutidas** no arquivo da escala (`.proplaylist`, ZIP com músicas `.pro` em protobuf). Se o arquivo só referenciar a música, o programa abre a versão antiga da pasta e perde o ajuste.
+- **Desconhecido:** o que o ProPresenter faz ao importar música embutida com o mesmo nome de uma existente (pergunta, cria cópia, mantém a antiga?). Só se descobre testando no Mac real.
+- Holyrics: API Server (token, porta padrão 8091, permissões por ação); biblioteca cifrada, então acesso só pela API.
+- ProPresenter 7.9+ tem API pública (porta padrão 50000); existem bibliotecas da comunidade para ler `.pro`.
+- Armazenamento previsto (precisa de aprovação antes): índice da biblioteca por igreja (nome, letra, partes) e os ajustes por escala. Conteúdo é texto leve, sem peso de egress.
+
+## O que falta do dono
+- Versão exata do ProPresenter (menu ProPresenter, Sobre).
+- Uma escala exportada pequena (2 ou 3 músicas, uma com refrão repetido) e um arquivo `.pro` avulso da pasta.
+- Confirmação sobre o Google Drive para computador no Mac da igreja.
+- Os pontos extras que ele ainda quer acrescentar.
