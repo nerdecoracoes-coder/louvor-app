@@ -44,3 +44,7 @@ Status: **rascunho de requisitos, nada implementado.** O dono quer acrescentar m
 - Caminhos: **A.** conector no computador da igreja (lê a pasta, aplica no programa as mudanças aprovadas no Somos, com cópia de segurança do original e sem sobrescrever sem registro); **B.** pasta da biblioteca dentro do Google Drive para computador (só serve se o ProPresenter aceitar a biblioteca nessa pasta; a confirmar). Recomendação atual: A, por ser mais seguro para escrita.
 - Regras de segurança: nunca sobrescrever sem cópia do original; guardar versões; se a música mudou dos dois lados, mostrar conflito e pedir escolha; o programa pode só enxergar a mudança ao reiniciar ou reabrir a biblioteca (a confirmar).
 - A API oficial do ProPresenter provavelmente não edita músicas da biblioteca; a escrita seria em arquivo (`.pro`). A confirmar.
+
+## Revisão (07/12/2026): ordem dos caminhos
+- Recomendação revisada: **testar B primeiro** (biblioteca do ProPresenter dentro de pasta do Google Drive para computador, em modo espelhado), se o ProPresenter aceitar mudar o local da biblioteca. A fica como plano B (também necessário para o Holyrics, cuja biblioteca é cifrada).
+- Riscos do B a testar: Drive em modo "stream" deixa arquivo só online (usar espelhar); conflito de edição gera cópia "conflicted" sem aviso; Somos gravando enquanto o programa tem a música aberta; sincronização lenta/offline. Vantagens do B: nada para instalar/manter, histórico de versões do Drive como cópia de segurança.
