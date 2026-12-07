@@ -38,3 +38,9 @@ Status: **rascunho de requisitos, nada implementado.** O dono quer acrescentar m
 - Ideia: no ProPresenter 7 a música tem **grupos** (as partes, com nome) e **arranjos** (uma ordem dos grupos, que pode repetir). O arranjo montado no Somos para aquela escala vira um arranjo da música dentro do arquivo da escala. A confirmar no teste com arquivos reais.
 - Se as músicas atuais da igreja estão salvas como slides soltos, sem grupos nomeados, será preciso uma **conversão única** (dono aceita atualizar o jeito como as letras são salvas na igreja). O Somos pode propor a divisão em partes automaticamente e a pessoa confere.
 - Holyrics: verificar se tem equivalente de partes/ordem.
+
+## Acréscimo (07/12/2026): sincronização nos dois sentidos
+- O dono precisa **editar as músicas em casa** (salvar com os grupos certos, converter as músicas antigas) sem depender de estar na igreja. Logo a sincronização é de **ida e volta**: biblioteca do programa -> Somos (leitura) e Somos -> biblioteca do programa (as músicas corrigidas voltam).
+- Caminhos: **A.** conector no computador da igreja (lê a pasta, aplica no programa as mudanças aprovadas no Somos, com cópia de segurança do original e sem sobrescrever sem registro); **B.** pasta da biblioteca dentro do Google Drive para computador (só serve se o ProPresenter aceitar a biblioteca nessa pasta; a confirmar). Recomendação atual: A, por ser mais seguro para escrita.
+- Regras de segurança: nunca sobrescrever sem cópia do original; guardar versões; se a música mudou dos dois lados, mostrar conflito e pedir escolha; o programa pode só enxergar a mudança ao reiniciar ou reabrir a biblioteca (a confirmar).
+- A API oficial do ProPresenter provavelmente não edita músicas da biblioteca; a escrita seria em arquivo (`.pro`). A confirmar.
