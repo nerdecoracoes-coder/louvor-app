@@ -69,3 +69,30 @@ Status: **rascunho de requisitos, nada implementado.** O dono quer acrescentar m
 - Os nomes dos grupos precisam ser **idênticos** (inclusive maiúsculas). Se faltar grupo, o arranjo **não é criado**.
 - Arquivos `.pro` anexados ao item do plano são enviados/baixados e adicionados à biblioteca (canal na nuvem para os arquivos).
 - Lições para o Somos: (1) arranjo adicionado à música existente, nunca cópia, é o padrão do mercado; (2) casar por nome e validar grupos antes de gerar; (3) o Somos não tem esse recurso nativo dentro do programa, então a entrega precisa ser por arquivo/pasta; (4) se a igreja usa Planning Center, pode ser um caminho nativo (a investigar).
+
+---
+## RESUMO CONSOLIDADO (07/12/2026) — vale acima das seções anteriores onde houver conflito
+Status: **planejamento pausado a pedido do dono. Nada foi construído. Nenhuma tabela criada.**
+
+### Decisões do dono
+1. Objetivo: preparar o culto **em casa, pelo celular** (ver o que existe no programa, editar músicas, montar a ordem das partes); na igreja, **um toque** abre tudo no programa. Simulador do programa dentro do Somos (já existe base em `app/views/letras.js`).
+2. **Sem instalar programa nosso** nas igrejas. Prioridade: arquivo (universal) -> pasta lida pelo navegador (Chrome/Edge, permissão uma vez) -> pasta sincronizada no Drive (se o programa aceitar). Conector instalável só como último recurso (Holyrics, se for preciso).
+3. Dois tipos de edição: **(a) da música** (corrigir letra, dividir em partes, converter músicas antigas): definitiva, grava na música existente, **sem copiar**, com cópia de segurança fora da pasta do programa; **(b) da escala** (repetir refrão, ordem): vale só naquele dia, a música original não muda.
+4. Na hora de importar, o **Somos pergunta**: substituir a música existente (padrão, com backup) ou criar como nova. Cópia só se a pessoa escolher.
+5. Igreja do dono usa ProPresenter 7 (Mac), **não usa Planning Center**. Outras igrejas: Holyrics; também Windows.
+
+### Como o mercado faz (pesquisado)
+- Planning Center + ProPresenter: casa música pelo **mesmo nome**; a sequência vira um **arranjo adicionado à música existente** (sem cópia); nomes de grupos idênticos, senão o arranjo não é criado; sequência própria do culto tem prioridade. Nosso desenho: arranjo reservado reescrito a cada escala (ex.: "Somos"), a confirmar em teste.
+- Formato `.pro` (protobuf) e `.proplaylist` documentados pela comunidade (greyshirtguy/ProPresenter7-Proto, propresenter-php), mas incompletos: regravar inteiro pode perder campos. Alterar só o necessário e validar com arquivo real.
+- ProPresenter permite escolher a pasta da biblioteca (Preferências > Geral > Library Folder). O fabricante desaconselha dados em pasta sincronizada na nuvem; sugestão: biblioteca separada só do Somos.
+
+### Em aberto (precisa de teste/arquivo real da igreja)
+- O que o ProPresenter faz ao importar música com mesmo nome.
+- Se o arquivo da escala aceita arranjo embutido sem tocar na biblioteca.
+- Se o ProPresenter aceita a biblioteca em pasta do Drive em modo espelhado; se enxerga mudanças com o programa aberto.
+- Holyrics: API (token, local e `api.holyrics.com.br`) para criar/editar músicas e partes — não verificado.
+
+### Para retomar
+1. Dono envia: versão do ProPresenter; escala exportada (2–3 músicas, uma com refrão repetido); um `.pro` avulso; confirma Google Drive para computador no Mac da igreja.
+2. Dono aprova a tabela nova `arranjo_escala` (só adição; ordem das partes por música por escala; mesmas regras de acesso de `lyric_slides`). Aprovação ainda **não** dada.
+3. Etapas: (1) tela de ordem das partes por escala + conferência de nomes de grupos; (2) gerar arquivo da escala; (3) leitura da pasta pelo navegador; (4) edição definitiva e volta para a pasta; (5) Holyrics.
