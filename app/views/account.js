@@ -146,10 +146,15 @@ async function registrationForm(el, inv, token, openIt) {
 }
 const clearPending = () => { try { localStorage.removeItem("louvor.pendingInvite"); } catch {} };
 
+// Link de convite "só ministério" (?modo=equipe): quem entra por ele cria apenas a equipe de louvor, sem cadastrar igreja.
+try { if (new URLSearchParams(location.search).get("modo") === "equipe") localStorage.setItem("somos.modoEquipe", "1"); } catch {}
+const soEquipe = () => { try { return localStorage.getItem("somos.modoEquipe") === "1"; } catch { return false; } };
+
 // ---------------------------------------------------------------- sem organização
 export function onboarding(el) {
   let pending = null; try { pending = localStorage.getItem("louvor.pendingInvite"); } catch {}
   if (pending) return go(`/convite/${pending}`);
+  if (soEquipe()) return go("/nova-equipe");
   const first = esc((state.profile?.full_name || "").trim().split(" ")[0]);
   el.innerHTML = authShell(`${logo()}<h1>${first ? `Olá, ${first}!` : "Bem-vindo(a)!"}</h1>
     <p class="sub">Sua conta está pronta. Para começar, cadastre a sua igreja. Se você foi convidado, entre pelo link que recebeu.</p>
@@ -171,7 +176,7 @@ function newTeamView() {
       <label class="field"><span>Nome da igreja (opcional)</span><input name="church" maxlength="60" placeholder="Ex.: Igreja Batista Central"></label>
       <div class="field"><span>Cor de destaque</span>${colorPicker("color", "#3D8BFF")}</div>
       <button class="btn primary block" id="go">Criar equipe</button></form>
-    <a class="btn ghost block mt-s" href="#/">Voltar</a>`);
+    ${soEquipe() && !state.orgs.length ? "" : `<a class="btn ghost block mt-s" href="#/">Voltar</a>`}`);
   const form = el.querySelector("#of"); bindColor(form, "color");
   form.onsubmit = async (e) => {
     e.preventDefault(); const btn = el.querySelector("#go"); busy(btn);
@@ -185,6 +190,7 @@ function newTeamView() {
 }
 
 function newOrgView() {
+  if (soEquipe() && !state.orgs.length) return go("/nova-equipe");
   const el = root();
   el.innerHTML = authShell(`${logo()}<h1>Nova igreja</h1><p class="sub">A igreja reúne os times (equipes ministeriais), com seus integrantes, escalas e recursos.</p>
     <form id="of"><label class="field"><span>Nome da igreja *</span><input name="name" required maxlength="120" placeholder="Ex.: Nova Vida da Tijuca"></label>
