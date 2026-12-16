@@ -1,0 +1,42 @@
+# SOMENTE LEITURA: mostra o estado da conta Somos no Supabase (plano, aviso de restrição/carência e consumo do ciclo).
+# Usa o token SUPABASE_ACCESS_TOKEN. Não altera nada e não imprime o token.
+name: Conferir conta Supabase
+on:
+  workflow_dispatch:
+jobs:
+  conferir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SOMOS: ${{ secrets.NEW_DB_URL }}
+    steps:
+      - name: Consultar
+        run: |
+          set +e
+          api() { curl -sS -m 30 -H "Authorization: Bearer $TOKEN" -w '\n[http %{http_code}]\n' "$1"; }
+          echo "== organizações (API oficial) =="; api "https://api.supabase.com/v1/organizations" | cut -c1-600
+          echo; echo "== organizações (API do painel: plano, restrição, carência) =="
+          api "https://api.supabase.com/platform/organizations" | python3 -c "
+          import sys,json,re
+          t=sys.stdin.read(); m=re.search(r'\[http (\d+)\]',t); body=t[:m.start()] if m else t
+          print('http',m.group(1) if m else '?')
+          try:
+            for o in json.loads(body):
+              print({k:o.get(k) for k in ('name','slug','billing_email','restriction_status','restriction_data','plan','subscription_id') if k in o})
+          except Exception as e: print(body[:400])
+          "
+          slug=$(curl -sS -m 30 -H "Authorization: Bearer $TOKEN" https://api.supabase.com/v1/organizations | python3 -c "import sys,json;d=json.load(sys.stdin);print([o['slug'] for o in d if o['name']=='Somos'][0])" 2>/dev/null)
+          echo; echo "== consumo do ciclo da organização Somos (slug $slug) =="
+          api "https://api.supabase.com/platform/organizations/$slug/usage" | python3 -c "
+          import sys,json,re
+          t=sys.stdin.read(); m=re.search(r'\[http (\d+)\]',t); body=t[:m.start()] if m else t
+          print('http',m.group(1) if m else '?')
+          try:
+            d=json.loads(body)
+            print('ciclo:',d.get('billing_cycle_start') or d.get('start'),'->',d.get('billing_cycle_end') or d.get('end'))
+            for u in d.get('usages',[]):
+              if u.get('metric') in ('EGRESS','CACHED_EGRESS','DATABASE_SIZE','STORAGE_SIZE','MONTHLY_ACTIVE_USERS','FUNCTION_INVOCATIONS','REALTIME_MESSAGE_COUNT'):
+                print(u.get('metric'),'uso',u.get('usage'),'limite',u.get('pricing_free_units') or u.get('available_in_plan'),'excedeu' if u.get('usage_original',0) and u.get('pricing_free_units') and u['usage']>u['pricing_free_units'] else '')
+          except Exception as e: print(body[:600])
+          "
