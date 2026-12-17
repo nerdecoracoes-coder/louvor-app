@@ -1,0 +1,56 @@
+# SÓ COPIA (não troca endereços, não sobrescreve arquivos que já existem no novo). Copia as imagens públicas (bucket "media": fotos de perfil, capas) do projeto antigo para o novo e troca os endereços gravados no banco.
+# O projeto antigo só é lido. Segredos: OLD_DB_URL, NEW_DB_URL, SUPABASE_ACCESS_TOKEN (da conta nova).
+name: Copiar imagens que faltam (sem sobrescrever)
+on:
+  workflow_dispatch:
+jobs:
+  arquivos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      OLD_DB_URL: ${{ secrets.OLD_DB_URL }}
+      NEW_DB_URL: ${{ secrets.NEW_DB_URL }}
+      TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PGCONNECT_TIMEOUT: 30
+    steps:
+      - name: Instalar cliente do Postgres 17
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+      - name: Copiar arquivos do bucket media
+        run: |
+          set -e
+          export OLD_REF=$(printf '%s' "$OLD_DB_URL" | sed -n 's#^postgres\(ql\)\?://postgres\.\([a-z0-9]*\):.*#\2#p')
+          export NEW_REF=$(printf '%s' "$NEW_DB_URL" | sed -n 's#^postgres\(ql\)\?://postgres\.\([a-z0-9]*\):.*#\2#p')
+          test -n "$OLD_REF" && test -n "$NEW_REF" && test "$OLD_REF" != "$NEW_REF"
+          # chave de serviço do projeto NOVO (lida pela API de gerenciamento; não aparece no log)
+          KEY=$(curl -sS "https://api.supabase.com/v1/projects/$NEW_REF/api-keys?reveal=true" -H "Authorization: Bearer $TOKEN" | python3 -c "import json,sys; d=json.load(sys.stdin); print(next(k['api_key'] for k in d if k.get('name')=='service_role'))")
+          echo "::add-mask::$KEY"
+          export KEY
+          psql "$OLD_DB_URL" -At -F $'\t' -c "select name, coalesce(metadata->>'mimetype','application/octet-stream') from storage.objects where bucket_id='media' order by name" > lista.tsv
+          echo "arquivos a copiar: $(wc -l < lista.tsv)"
+          python3 - <<'PY'
+          import os, urllib.error, urllib.request, urllib.parse, sys
+          old, new, key = os.environ["OLD_REF"], os.environ["NEW_REF"], os.environ["KEY"]
+          ok = fail = skip = 0
+          first_err = None
+          for line in open("lista.tsv", encoding="utf-8"):
+              name, mime = line.rstrip("\n").split("\t")
+              q = "/".join(urllib.parse.quote(p, safe="") for p in name.split("/"))
+              try:
+                  data = urllib.request.urlopen(f"https://{old}.supabase.co/storage/v1/object/public/media/{q}", timeout=60).read()
+                  req = urllib.request.Request(f"https://{new}.supabase.co/storage/v1/object/media/{q}", data=data, method="POST",
+                      headers={"Authorization": f"Bearer {key}", "apikey": key, "Content-Type": mime, "x-upsert": "false"})
+                  urllib.request.urlopen(req, timeout=60).read()
+                  ok += 1
+              except urllib.error.HTTPError as e:
+                  if e.code in (400, 409):
+                      skip += 1; continue
+                  fail += 1
+                  if first_err is None: first_err = f"{name}: {e}"
+              except Exception as e:
+                  fail += 1
+                  if first_err is None: first_err = f"{name}: {e}"
+          print(f"copiados: {ok}  ja existiam: {skip}  falharam: {fail}")
+          if first_err: print("primeiro erro:", first_err)
+          PY
