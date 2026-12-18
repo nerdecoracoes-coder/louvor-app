@@ -1,0 +1,49 @@
+# SÓ COPIA os arquivos do Storage do Evolute antigo para o novo (workout-photos, community-videos).
+# O antigo só é lido. No novo, arquivo que já existe é pulado (nunca sobrescreve).
+name: Copiar Storage do Evolute (sem sobrescrever)
+on:
+  workflow_dispatch:
+jobs:
+  copiar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      EVO_OLD_TOKEN: ${{ secrets.EVO_OLD_TOKEN }}
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      OLD_DB_URL: ${{ secrets.EVO_OLD_DB_URL }}
+      PGCONNECT_TIMEOUT: 30
+    steps:
+      - name: Instalar cliente do Postgres 17
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+      - name: Copiar
+        run: |
+          set -e
+          psql "$OLD_DB_URL" -At -F $'\t' -c "select bucket_id, name, coalesce(metadata->>'mimetype','application/octet-stream') from storage.objects where bucket_id in ('workout-photos','community-videos') order by 1,2" > lista.tsv
+          echo "arquivos a copiar: $(wc -l < lista.tsv)"
+          python3 - <<'PY'
+          import os, json, urllib.request, urllib.parse, urllib.error
+          OLD="nzkjpeggckvjhfsyluar"; NEW="ysfihsnogkpsgmgchxza"
+          def key(tok, ref):
+              r = urllib.request.Request(f"https://api.supabase.com/v1/projects/{ref}/api-keys?reveal=true", headers={"Authorization":"Bearer "+tok,"User-Agent":"x"})
+              return next(k["api_key"] for k in json.load(urllib.request.urlopen(r, timeout=60)) if k["name"]=="service_role")
+          ko = key(os.environ["EVO_OLD_TOKEN"], OLD); kn = key(os.environ["SUPABASE_ACCESS_TOKEN"], NEW)
+          ok = skip = fail = 0; err = None
+          for line in open("lista.tsv", encoding="utf-8"):
+              b, name, mime = line.rstrip("\n").split("\t")
+              q = b + "/" + "/".join(urllib.parse.quote(p, safe="") for p in name.split("/"))
+              try:
+                  data = urllib.request.urlopen(urllib.request.Request(f"https://{OLD}.supabase.co/storage/v1/object/{q}", headers={"Authorization":"Bearer "+ko,"apikey":ko}), timeout=120).read()
+                  urllib.request.urlopen(urllib.request.Request(f"https://{NEW}.supabase.co/storage/v1/object/{q}", data=data, method="POST",
+                      headers={"Authorization":"Bearer "+kn,"apikey":kn,"Content-Type":mime,"x-upsert":"false"}), timeout=120).read()
+                  ok += 1
+              except urllib.error.HTTPError as e:
+                  if e.code in (400, 409): skip += 1
+                  else:
+                      fail += 1; err = err or f"{b}/{name}: {e.code} {e.read()[:150]}"
+              except Exception as e:
+                  fail += 1; err = err or f"{b}/{name}: {e}"
+          print(f"copiados: {ok}  ja existiam: {skip}  falharam: {fail}")
+          if err: print("primeiro erro:", err)
+          PY
