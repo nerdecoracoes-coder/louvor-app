@@ -1727,3 +1727,7 @@ label.li input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--a
 .hcal .hd .hev { font-size: 9px; line-height: 1.12; -webkit-line-clamp: 2; padding: 0 2px; }
 .hcal .hd em { position: absolute; top: 3px; right: 4px; padding: 0; font-size: 9px; }
 @media (min-width: 900px) { .hcalbox { padding: 12px 10px; } .hcal { gap: 4px; } .hcal .hd { min-height: 76px; padding: 6px 8px; } .hcal .hd b { font-size: 15px; } .hcal .hd .hev { font-size: 12px; -webkit-line-clamp: 2; } .hcal .hd em { top: 6px; right: 8px; font-size: 11px; } }
+/* tema do ano da igreja (arte no início da página) */
+.temaano { margin: 8px 0 4px; padding: 14px 16px 18px; border-radius: var(--r-lg); background: linear-gradient(160deg, var(--accent), color-mix(in srgb, var(--accent) 50%, #000)); text-align: center; overflow: hidden; }
+.temaano .ano { display: block; color: #fff; font-weight: 700; font-size: 15px; letter-spacing: .28em; margin: 0 0 8px .28em; opacity: .92; }
+.temaano img { display: block; width: 100%; max-width: 520px; height: auto; margin: 0 auto; }
