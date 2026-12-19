@@ -149,6 +149,38 @@ async function agenda(el, alive) {
   await draw();
 }
 
+// Calendário do mês na página da igreja: cada dia com evento mostra o título dentro da célula; tocar no dia lista os eventos dele.
+function homeCalendar(box, ppl, again, alive) {
+  let month = new Date(ymd(new Date()) + "T12:00:00"); month.setDate(1);
+  let selDay = ymd(new Date()), evs = [], seq = 0;
+  const ID = () => box.querySelector(".hcal");
+  async function load() {
+    const my = ++seq, y = month.getFullYear(), m = month.getMonth();
+    const r = await sb.from("church_events").select("*").eq("org_id", state.org.id).gte("starts_at", new Date(y, m, 1).toISOString()).lt("starts_at", new Date(y, m + 1, 1).toISOString()).order("starts_at");
+    if (my !== seq || !alive()) return;
+    evs = r.error ? [] : r.data || []; paint();
+  }
+  function paint() {
+    const y = month.getFullYear(), m = month.getMonth(), last = new Date(y, m + 1, 0).getDate(), today = ymd(new Date());
+    const byDay = new Map(); for (const e of evs) { const k = ymd(e.starts_at); (byDay.get(k) || byDay.set(k, []).get(k)).push(e); }
+    const cells = [];
+    for (let i = 0; i < month.getDay(); i++) cells.push(`<div class="hd out"></div>`);
+    for (let d = 1; d <= last; d++) {
+      const key = `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`, list = byDay.get(key) || [], dow = new Date(y, m, d).getDay();
+      cells.push(`<button class="hd${list.length ? " has" : ""}${dow === 0 ? " sun" : ""}${key === today ? " today" : ""}${key === selDay ? " sel" : ""}" data-hday="${key}" aria-label="${d}${list.length ? `, ${list.length} evento${list.length > 1 ? "s" : ""}` : ""}"><b>${d}</b>${list.length ? `<span class="hev">${esc(list[0].title)}</span>${list.length > 1 ? `<em>+${list.length - 1}</em>` : ""}` : ""}</button>`);
+    }
+    const dayEvs = byDay.get(selDay) || [];
+    box.innerHTML = `<div class="card hcalbox"><div class="calhead"><button class="iconbtn" data-hm="-1" aria-label="Mês anterior">${icon("chevronLeft")}</button><b>${fMonthYear(month)}</b><button class="iconbtn" data-hm="1" aria-label="Próximo mês">${icon("chevronRight")}</button></div>
+      <div class="hcal">${["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"].map((x, i) => `<div class="dow${i === 0 ? " sun" : ""}">${x}</div>`).join("")}${cells.join("")}</div></div>
+      <p class="hday muted small">${esc(cap(fDateLong(selDay + "T15:00:00Z")))}</p>
+      ${dayEvs.length ? `<div class="list">${dayEvs.map(eventRow).join("")}</div>` : `<p class="muted small" style="margin:2px 2px 0">${evs.length ? "Nada neste dia." : "Nenhum evento neste mês."}</p>`}`;
+    box.querySelectorAll("[data-hm]").forEach((b) => { b.onclick = () => { month.setMonth(month.getMonth() + Number(b.dataset.hm)); selDay = ymd(month); load(); }; });
+    box.querySelectorAll("[data-hday]").forEach((b) => { b.onclick = () => { selDay = b.dataset.hday; paint(); }; });
+  }
+  on(box, "click", "[data-ev]", (e, b) => openEvent(evs.find((x) => x.id === b.dataset.ev), ppl, again));
+  load();
+}
+
 export async function churchHome(el, alive) {
   el.innerHTML = spinner();
   const [notices, evs, ppl, teams, ttl] = await Promise.all([
@@ -174,7 +206,7 @@ export async function churchHome(el, alive) {
     : empty("megaphone", "Nenhum aviso publicado", canEditAgenda() ? `<a class="link" href="#/avisos/novo">Publicar o primeiro aviso</a>` : "Os comunicados da igreja aparecem aqui.")}
 
   <div class="sec"><h2>Agenda da igreja</h2><a href="#/agenda">Ver tudo ${icon("chevronRight")}</a></div>
-  ${evs.length ? `<div class="list">${evs.slice(0, 4).map(eventRow).join("")}</div>` : `<div class="card">${empty("calendar", "Nada na agenda", canEditAgenda() ? `<button class="link" id="newev">Marcar o primeiro evento</button>` : "Os eventos da igreja aparecem aqui.")}</div>`}
+  <div id="agcal">${spinner()}</div>
 
   <div class="sec"><h2>Ministérios e times</h2><a href="#/times">Todos ${icon("chevronRight")}</a></div>
   <div class="list">${teams.map((t) => `<button class="li" data-team="${t.id}">${teamBadge(t, 40)}<span class="grow"><span class="t">${esc(t.name)}</span><span class="s">${esc(teamTypeLabel(t))}${mine.has(t.id) ? " · Você participa" : ""}</span></span>${icon("chevronRight")}</button>`).join("") || `<div class="li muted small">Nenhum time criado ainda.</div>`}</div>
@@ -193,7 +225,7 @@ export async function churchHome(el, alive) {
   el.querySelector("#newev")?.addEventListener("click", () => eventForm(again));
   el.querySelector("#newev2")?.addEventListener("click", () => eventForm(again));
   if (/[?&]novo=1/.test(location.hash) && canEditAgenda()) { history.replaceState(null, "", location.hash.replace(/[?&]novo=1/, "")); eventForm(again); }
-  on(el, "click", "[data-ev]", (e, b) => openEvent(evs.find((x) => x.id === b.dataset.ev), ppl, again));
+  homeCalendar(el.querySelector("#agcal"), ppl, again, alive);
   on(el, "click", "[data-notice]", (e, b) => openNotice(notices.find((n) => n.id === b.dataset.notice), ppl));
   on(el, "click", "[data-team]", (e, b) => go(`/times/${b.dataset.team}`));
   el.querySelector("#addlead")?.addEventListener("click", () => pickLeaderSheet(ppl, leaders, again));

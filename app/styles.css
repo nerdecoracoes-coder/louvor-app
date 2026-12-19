@@ -1694,3 +1694,21 @@ label.li input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--a
 
 /* In Play: código do time */
 .ipcode { margin: 14px 0; padding: 16px; border-radius: 14px; text-align: center; font: 700 34px/1 var(--mono, ui-monospace, monospace); letter-spacing: .12em; color: var(--accent-ink); background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent); user-select: all; }
+
+/* calendário do mês na página da igreja (agenda): dia com evento mostra o título na célula */
+.hcalbox { padding: 12px 10px 10px; }
+.hcal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.hcal .dow { text-align: center; font-size: 10px; font-weight: 700; letter-spacing: .02em; color: var(--dim); padding: 4px 0 6px; }
+.hcal .dow.sun { color: var(--accent-ink); }
+.hcal .hd { min-height: 58px; border-radius: 8px; padding: 4px 3px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-width: 0; overflow: hidden; color: var(--text); background: transparent; }
+.hcal .hd.out { visibility: hidden; }
+.hcal button.hd:hover { background: rgba(var(--w), .05); }
+.hcal .hd b { font-size: 13px; font-weight: 700; line-height: 1; padding: 2px 3px; border-radius: 6px; }
+.hcal .hd.sun b { color: var(--accent-ink); }
+.hcal .hd.today b { background: var(--accent); color: #fff; }
+.hcal .hd.has { background: rgba(var(--accent-rgb), .16); }
+.hcal .hd .hev { font-size: 9.5px; line-height: 1.15; font-weight: 500; width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow-wrap: break-word; hyphens: auto; }
+.hcal .hd em { font-style: normal; font-size: 9px; font-weight: 700; color: var(--accent-ink); padding-left: 3px; }
+.hcal .hd.sel { box-shadow: inset 0 0 0 2px var(--accent); }
+.hday { margin: 12px 2px 6px; font-weight: 600; }
+@media (min-width: 900px) { .hcal .hd { min-height: 92px; padding: 6px; } .hcal .hd b { font-size: 15px; } .hcal .hd .hev { font-size: 12px; } .hcal .hd em { font-size: 11px; } .hcal .dow { font-size: 12px; } }
