@@ -1718,3 +1718,12 @@ label.li input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--a
 .hcal .hd.has.today b { background: #fff; color: var(--accent); }
 .hcal button.hd.has:hover { background: rgba(var(--accent-rgb), .88); }
 .hcal .hd.has.sel { box-shadow: inset 0 0 0 2px #fff, 0 0 0 2px var(--accent); }
+/* células mais largas que altas, como na referência */
+.hcalbox { padding: 10px 4px 8px; }
+.hcalbox .calhead { padding: 0 8px; }
+.hcal { gap: 2px; }
+.hcal .hd { min-height: 46px; padding: 3px 2px; gap: 1px; position: relative; }
+.hcal .hd b { font-size: 12px; padding: 1px 3px; }
+.hcal .hd .hev { font-size: 9px; line-height: 1.12; -webkit-line-clamp: 2; padding: 0 2px; }
+.hcal .hd em { position: absolute; top: 3px; right: 4px; padding: 0; font-size: 9px; }
+@media (min-width: 900px) { .hcalbox { padding: 12px 10px; } .hcal { gap: 4px; } .hcal .hd { min-height: 76px; padding: 6px 8px; } .hcal .hd b { font-size: 15px; } .hcal .hd .hev { font-size: 12px; -webkit-line-clamp: 2; } .hcal .hd em { top: 6px; right: 8px; font-size: 11px; } }
