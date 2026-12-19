@@ -1706,9 +1706,15 @@ label.li input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--a
 .hcal .hd b { font-size: 13px; font-weight: 700; line-height: 1; padding: 2px 3px; border-radius: 6px; }
 .hcal .hd.sun b { color: var(--accent-ink); }
 .hcal .hd.today b { background: var(--accent); color: #fff; }
-.hcal .hd.has { background: rgba(var(--accent-rgb), .16); }
+.hcal .hd.has { background: var(--accent); }
 .hcal .hd .hev { font-size: 9.5px; line-height: 1.15; font-weight: 500; width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow-wrap: break-word; hyphens: auto; }
 .hcal .hd em { font-style: normal; font-size: 9px; font-weight: 700; color: var(--accent-ink); padding-left: 3px; }
 .hcal .hd.sel { box-shadow: inset 0 0 0 2px var(--accent); }
 .hday { margin: 12px 2px 6px; font-weight: 600; }
 @media (min-width: 900px) { .hcal .hd { min-height: 92px; padding: 6px; } .hcal .hd b { font-size: 15px; } .hcal .hd .hev { font-size: 12px; } .hcal .hd em { font-size: 11px; } .hcal .dow { font-size: 12px; } }
+/* marcações do calendário da igreja: azul vibrante da marca, texto branco */
+.hcal .hd.has { background: var(--accent); color: #fff; }
+.hcal .hd.has b, .hcal .hd.has.sun b, .hcal .hd.has em { color: #fff; }
+.hcal .hd.has.today b { background: #fff; color: var(--accent); }
+.hcal button.hd.has:hover { background: rgba(var(--accent-rgb), .88); }
+.hcal .hd.has.sel { box-shadow: inset 0 0 0 2px #fff, 0 0 0 2px var(--accent); }
