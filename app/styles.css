@@ -1832,10 +1832,6 @@ label.li input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--a
 :root[data-theme="light"] { --c-coral-ink: #C93A1B; --c-amber-ink: #9A6A0B; --c-green-ink: #13805A; --c-teal-ink: #0E7C95; --c-rose-ink: #BE2F3C; }
 /* atalhos redondos: cada um com a sua cor */
 .quick a { --qc: var(--accent-rgb); --qi: var(--accent-ink); }
-.quick a.qc-music, .quick a.qc-megaphone { --qc: var(--c-coral); --qi: var(--c-coral-ink); }
-.quick a.qc-gift, .quick a.qc-star { --qc: var(--c-amber); --qi: var(--c-amber-ink); }
-.quick a.qc-play, .quick a.qc-heart { --qc: var(--c-green); --qi: var(--c-green-ink); }
-.quick a.qc-users, .quick a.qc-layers, .quick a.qc-inbox { --qc: var(--c-teal); --qi: var(--c-teal-ink); }
 .quick a i { background: rgba(var(--qc), .15); color: var(--qi); box-shadow: inset 0 0 0 1.5px rgba(var(--qc), .38); }
 :root[data-theme="light"] .quick a i { background: rgba(var(--qc), .13); box-shadow: inset 0 0 0 1.5px rgba(var(--qc), .34); }
 .quick a i .ic { stroke-width: 1.7; }
@@ -1858,3 +1854,6 @@ label.li input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--a
 /* busca: lupa azul */
 .search .ic, .searchbar .ic { color: var(--accent-ink); }
 :root[data-theme="light"] .card.tinted { background: linear-gradient(120deg, rgba(var(--accent-rgb), .16), rgba(var(--accent-rgb), .05)); }
+/* chips com ícone (ex.: Hora de servir): azul da marca */
+.chip:has(.ic):not(.on) { background: rgba(var(--accent-rgb), .16); color: var(--accent-ink); box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), .3); }
+:root[data-theme="light"] .chip:has(.ic):not(.on) { background: rgba(var(--accent-rgb), .12); }
