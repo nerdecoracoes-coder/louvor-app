@@ -1,0 +1,58 @@
+// Edge Function: ajuda no cadastro de música feito à mão. Só sugere; quem confirma é a pessoa, na tela.
+//   { kind: "youtube", title, artist }  -> vídeos do YouTube (precisa do segredo YOUTUBE_API_KEY)
+//   { kind: "audio",   title, artist }  -> faixas do Deezer (busca aberta, sem chave)
+//   { kind: "bpm",     title, artist }  -> BPM e tom (precisa do segredo GETSONGBPM_KEY; Deezer como complemento)
+// Exige usuário logado (o JWT é conferido aqui, a função é publicada com --no-verify-jwt).
+const URL_ = Deno.env.get("SUPABASE_URL")!, ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
+const YT = Deno.env.get("YOUTUBE_API_KEY"), GSB = Deno.env.get("GETSONGBPM_KEY");
+const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
+const clean = (s: unknown, n = 120) => String(s ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, n);
+const get = async (u: string, init?: RequestInit) => { const r = await fetch(u, { ...init, signal: AbortSignal.timeout(8000) }); if (!r.ok) throw new Error(`${r.status}`); return r.json(); };
+
+async function youtube(q: string) {
+  if (!YT) return { disabled: true, results: [] };
+  const j = await get(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=6&safeSearch=none&q=${encodeURIComponent(q)}&key=${YT}`);
+  return { results: (j.items || []).map((i: any) => ({ title: i.snippet?.title, channel: i.snippet?.channelTitle, thumb: i.snippet?.thumbnails?.medium?.url, url: `https://www.youtube.com/watch?v=${i.id?.videoId}` })).filter((r: any) => r.url.includes("v=") && !r.url.endsWith("=undefined")) };
+}
+async function deezer(title: string, artist: string) {
+  const q = artist ? `artist:"${artist}" track:"${title}"` : title;
+  let j = await get(`https://api.deezer.com/search?limit=6&q=${encodeURIComponent(q)}`);
+  if (!j.data?.length && artist) j = await get(`https://api.deezer.com/search?limit=6&q=${encodeURIComponent(`${title} ${artist}`)}`);
+  return (j.data || []).map((t: any) => ({ id: t.id, title: t.title, artist: t.artist?.name, thumb: t.album?.cover_medium, url: t.link }));
+}
+async function bpm(title: string, artist: string) {
+  const out: any[] = [];
+  if (GSB) {
+    try {
+      const j = await get(`https://api.getsong.co/search/?api_key=${GSB}&type=both&lookup=${encodeURIComponent(`song:${title} artist:${artist}`.trim())}`);
+      for (const s of (Array.isArray(j.search) ? j.search : []).slice(0, 4)) if (Number(s.tempo) > 0) out.push({ source: "GetSongBPM", title: s.song_title || s.title, artist: s.artist?.name, bpm: Number(s.tempo), key: s.key_of || null });
+    } catch { /* tenta o complemento */ }
+  }
+  if (!out.length) {
+    try {
+      for (const t of (await deezer(title, artist)).slice(0, 3)) {
+        const d = await get(`https://api.deezer.com/track/${t.id}`);
+        if (Number(d.bpm) > 0) out.push({ source: "Deezer", title: t.title, artist: t.artist, bpm: Number(d.bpm), key: null });
+      }
+    } catch { /* sem sugestão */ }
+  }
+  return { disabled: !GSB, results: out };
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: cors });
+  if (req.method !== "POST") return json({ error: "Método não permitido" }, 405);
+  const auth = req.headers.get("authorization") || "";
+  const u = await fetch(`${URL_}/auth/v1/user`, { headers: { apikey: ANON, authorization: auth } }).catch(() => null);
+  if (!u || !u.ok) return json({ error: "Entre na sua conta para buscar." }, 401);
+  const body = await req.json().catch(() => ({}));
+  const title = clean(body.title, 160), artist = clean(body.artist, 120);
+  if (!title) return json({ error: "Informe o título." }, 400);
+  try {
+    if (body.kind === "youtube") return json(await youtube(`${title} ${artist}`.trim()));
+    if (body.kind === "audio") return json({ results: await deezer(title, artist) });
+    if (body.kind === "bpm") return json(await bpm(title, artist));
+    return json({ error: "Tipo de busca desconhecido." }, 400);
+  } catch (e) { return json({ error: "A busca não respondeu agora. Tente de novo.", detail: String((e as Error).message) }, 502); }
+});

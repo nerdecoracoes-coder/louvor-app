@@ -67,3 +67,4 @@ jobs:
           supabase functions deploy api --project-ref "$PROJECT_REF" --no-verify-jwt --use-api --yes
           supabase functions deploy webhook-dispatch --project-ref "$PROJECT_REF" --no-verify-jwt --use-api --yes
           supabase functions deploy push-send --project-ref "$PROJECT_REF" --no-verify-jwt --use-api --yes
+          supabase functions deploy song-lookup --project-ref "$PROJECT_REF" --no-verify-jwt --use-api --yes

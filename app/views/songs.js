@@ -165,9 +165,12 @@ async function songForm(el, id) {
   };
   const drawHelpers = () => {
     const t = [form.title.value, form.artist.value].filter(Boolean).join(" ");
-    el.querySelector("#helpers").innerHTML = t ? `<a class="chip" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(t)}">${icon("youtube")} Procurar no YouTube</a>
+    const sug = !drive && bpmSug ? `<button type="button" class="chip" data-usebpm>${icon("check")} Sugestão: ${bpmSug.bpm} BPM${bpmSug.key ? ` · tom ${esc(bpmSug.key)}` : ""} (${esc(bpmSug.source)}) — usar</button>` : "";
+    const ask = !drive && t ? `<button type="button" class="chip" data-askbpm>${icon("search")} Buscar BPM e tom</button>` : "";
+    el.querySelector("#helpers").innerHTML = t ? sug + ask + `<a class="chip" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(t)}">${icon("youtube")} Procurar no YouTube</a>
       <a class="chip" target="_blank" rel="noopener" href="https://www.cifraclub.com.br/?q=${encodeURIComponent(t)}">${icon("search")} Procurar cifra</a>` : "";
   };
+  let bpmSug = null, lastBpmTerm = "";
   drawLinks(); drawHelpers();
   form.addEventListener("input", (e) => {
     if (e.target.dataset.ll) links[e.target.dataset.ll].label = e.target.value;
@@ -180,6 +183,34 @@ async function songForm(el, id) {
     const f = await pickFile("image/*"); if (!f) return;
     try { cover = await uploadPublic(`songs/${state.org.id}`, f); el.querySelector("#cv").innerHTML = `<img src="${attr(cover)}" alt="">`; } catch (e) { toast(errMsg(e), "err"); }
   };
+
+  // Busca automática (só música criada à mão): sugere e a pessoa confirma tocando.
+  const lookup = async (kind) => {
+    const r = await sb.functions.invoke("song-lookup", { kind, title: form.title.value.trim(), artist: form.artist.value.trim() });
+    return r.error ? { error: r.error.message, results: [] } : r.data;
+  };
+  const pickSheet = async (kind, label, input) => {
+    if (drive || !form.title.value.trim()) return;
+    const sh = sheet(`<div class="grab"></div><h3>${label}</h3>${spinner()}`);
+    const r = await lookup(kind);
+    if (r.disabled || r.error || !r.results.length) { sh.close(); if (r.error) toast(r.error, "err"); else if (!r.disabled) toast("Nada encontrado. Cole o link aqui mesmo."); return; }
+    sh.el.innerHTML = `<div class="grab"></div><h3>${label}</h3><p class="tiny muted">Toque na opção certa para preencher o link. Confira antes de salvar.</p><div class="list">${r.results.map((x, i) => `<button class="li" data-pk="${i}">${x.thumb ? `<span class="cover" style="width:64px;height:44px"><img src="${attr(x.thumb)}" alt=""></span>` : ""}<span class="grow"><span class="t">${esc(x.title)}</span><span class="s">${esc(x.channel || x.artist || "")}</span></span></button>`).join("")}</div><button type="button" class="btn ghost block mt" data-pkx>Colar outro link</button>`;
+    on(sh.el, "click", "[data-pk]", (e, b) => { form[input].value = r.results[Number(b.dataset.pk)].url; sh.close(); });
+    on(sh.el, "click", "[data-pkx]", () => { sh.close(); form[input].focus(); });
+  };
+  let askedYt = "", askedAu = "";
+  form.youtube_url.addEventListener("focus", () => { const k = form.title.value + "|" + form.artist.value; if (!form.youtube_url.value && k !== askedYt) { askedYt = k; form.youtube_url.blur(); pickSheet("youtube", "Escolha o vídeo no YouTube", "youtube_url"); } });
+  form.audio.addEventListener("focus", () => { const k = form.title.value + "|" + form.artist.value; if (!form.audio.value && k !== askedAu) { askedAu = k; form.audio.blur(); pickSheet("audio", "Escolha a faixa (Deezer)", "audio"); } });
+  const askBpm = async (manual) => {
+    if (drive || !form.title.value.trim()) return;
+    const k = form.title.value + "|" + form.artist.value; if (!manual && (k === lastBpmTerm || form.bpm.value || form.song_key.value)) return; lastBpmTerm = k;
+    const r = await lookup("bpm"), first = r.results?.[0];
+    if (!first) { if (manual) toast(r.disabled ? "A busca de BPM ainda não está ativada." : "Não achei o BPM dessa música. Digite à mão."); return; }
+    bpmSug = first; drawHelpers();
+  };
+  form.artist.addEventListener("change", () => askBpm(false));
+  on(el, "click", "[data-askbpm]", () => { bpmSug = null; askBpm(true); });
+  on(el, "click", "[data-usebpm]", () => { form.bpm.value = bpmSug.bpm; if (bpmSug.key) form.song_key.value = bpmSug.key; bpmSug = null; drawHelpers(); toast("BPM e tom preenchidos. Confira se estão certos."); });
   el.querySelector("#find")?.addEventListener("click", async () => {
     const term = [form.title.value, form.artist.value].filter(Boolean).join(" ");
     if (!term) return toast("Digite o título primeiro.");
