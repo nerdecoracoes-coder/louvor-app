@@ -33,7 +33,17 @@ const keyFmt = (k: unknown) => (k ? String(k).replace(/♯/g, "#").replace(/♭/
 const okPreview = (u: string) => { try { const h = new URL(u); return h.protocol === "https:" && (h.hostname.endsWith(".dzcdn.net") || h.hostname.endsWith(".deezer.com")); } catch { return false; } };
 async function preview(title: string, artist: string, given?: string) {
   let url = given && okPreview(given) ? given : "";
-  if (!url) url = (await deezer(title, artist)).find((t: any) => t.preview && okPreview(t.preview))?.preview || "";
+  if (!url) {
+    // tenta o título como veio, sem hífen (Reunimo-nos → Reunimo nos) e só com o primeiro nome do artista; escolhe quem tem o artista certo
+    const toks = norm(artist).split(" ").filter((x) => x.length > 2);
+    const tries: [string, string][] = [[title, artist], [title.replace(/[-–—]/g, " "), artist], [title.replace(/[-–—]/g, " "), artist.split(" ")[0] || ""], [title, ""]];
+    for (const [ti, ar] of tries) {
+      let list: any[] = []; try { list = await deezer(ti, ar); } catch { /* próxima tentativa */ }
+      const ok = list.filter((x: any) => x.preview && okPreview(x.preview));
+      url = (ok.find((x: any) => !toks.length || toks.some((k) => norm(x.artist || "").includes(k))) || (ar ? ok[0] : undefined))?.preview || "";
+      if (url) break;
+    }
+  }
   if (!url) return { results: [] };
   const r = await fetch(url, { signal: AbortSignal.timeout(10000) });
   if (!r.ok) throw new Error(`${r.status}`);
@@ -57,7 +67,9 @@ async function bpm(title: string, artist: string) {
       for (const it of list) {
         if (!(Number(it.tempo) > 0)) continue;
         const an = norm(it.artist?.name || "");
-        out.push({ source: "GetSongBPM", title: it.title, artist: it.artist?.name, bpm: Number(it.tempo), key: keyFmt(it.key_of), match: toks.length > 0 && toks.some((t) => an.includes(t)) });
+        // "confere" só se o artista E o título forem a mesma música (a busca por título traz outras de nome parecido)
+        const tn = norm(title), itn = norm(it.title || ""), titleOk = !!tn && (itn === tn || itn.startsWith(tn + " ") || tn.startsWith(itn + " "));
+        out.push({ source: "GetSongBPM", title: it.title, artist: it.artist?.name, bpm: Number(it.tempo), key: keyFmt(it.key_of), match: titleOk && toks.length > 0 && toks.some((t) => an.includes(t)) });
       }
       out.sort((a, b) => Number(b.match) - Number(a.match));
     } catch { /* tenta o complemento */ }

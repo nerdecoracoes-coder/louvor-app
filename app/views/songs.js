@@ -175,14 +175,15 @@ async function songForm(el, id) {
     const t = [form.title.value, form.artist.value].filter(Boolean).join(" ");
     const sug = !drive && bpmSugs.length ? bpmSugs.map((x, i) => `<button type="button" class="chip" data-usebpm="${i}">${icon("check")} ${x.bpm} BPM${x.key ? ` · tom ${esc(x.key)}` : ""} — ${esc(x.title)}${x.artist ? ` (${esc(x.artist)})` : ""}${x.own ? " · seu repertório" : ""}</button>`).join("") : "";
     const altc = !drive && bpmAlt ? `<button type="button" class="chip" data-altbpm="${bpmAlt}">${icon("check")} Usar ${bpmAlt} BPM (o dobro ou a metade)</button>` : "";
+    const anc = !drive && bpmAn ? `<button type="button" class="chip" data-anbpm="${bpmAn}">${icon("check")} O áudio indica ${bpmAn} BPM — usar este</button>` : "";
     const nomsg = !drive && bpmMsg ? `<span class="tiny muted" style="width:100%">${esc(bpmMsg)}</span>` : "";
     const ask = !drive && t ? `<button type="button" class="chip" data-askbpm>${icon("search")} Buscar BPM e tom</button>` : "";
-    const bh = el.querySelector("#bpmhelp"); if (bh) bh.innerHTML = nomsg + altc + sug;
+    const bh = el.querySelector("#bpmhelp"); if (bh) bh.innerHTML = nomsg + anc + altc + sug;
     const lsug = letraSug && !form.letra.value.trim() ? `<button type="button" class="chip" data-useletra>${icon("check")} Usar link provável da letra</button>` : "";
     el.querySelector("#helpers").innerHTML = t ? ask + lsug + `<a class="chip" target="_blank" rel="noopener" href="https://www.letras.mus.br/?q=${encodeURIComponent(t)}">${icon("lyrics")} Procurar a letra</a><a class="chip" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(t)}">${icon("youtube")} Procurar no YouTube</a>
       <a class="chip" target="_blank" rel="noopener" href="https://www.cifraclub.com.br/?q=${encodeURIComponent(t)}">${icon("search")} Procurar cifra</a>` : "";
   };
-  let bpmSugs = [], bpmMsg = "", lastBpmTerm = "", bpmAlt = null, pickedPreview = "", letraSug = "";
+  let bpmSugs = [], bpmMsg = "", lastBpmTerm = "", bpmAlt = null, bpmAn = null, pickedPreview = "", letraSug = "";
   drawLinks(); drawHelpers();
   form.addEventListener("input", (e) => {
     if (e.target.dataset.ll) links[e.target.dataset.ll].label = e.target.value;
@@ -226,9 +227,15 @@ async function songForm(el, id) {
     const own = (await sb.from("songs").select("title,artist,bpm,song_key").eq("org_id", state.org.id).ilike("title", t).gt("bpm", 0).limit(1)).data?.[0];
     const list = own ? [{ title: own.title, artist: own.artist, bpm: own.bpm, key: own.song_key, own: true, match: true }] : [];
     if (!list.length) { const r = await lookup("bpm"); list.push(...(r.results || [])); }
-    if (list[0]?.match && !form.bpm.value && !form.song_key.value) { fillBpm(list[0]); bpmSugs = []; bpmMsg = `BPM e tom preenchidos${list[0].own ? " do seu repertório" : " pelo " + list[0].source}. Confira se estão certos.`; drawHelpers(); return; }
-    // 2) sem certeza no catálogo: estima pelo trecho de 30 s da música (roda no aparelho)
-    bpmSugs = list; bpmMsg = "Analisando o trecho da música para estimar BPM e tom…"; drawHelpers();
+    // catálogo com título e artista conferidos: preenche; se faltou o tom (comum), completa pela análise do áudio
+    let fromCat = 0;
+    if (list[0]?.match && !form.bpm.value && !form.song_key.value) {
+      fillBpm(list[0]); bpmSugs = []; fromCat = Number(list[0].bpm) || 0;
+      const orig = list[0].own ? "do seu repertório" : "pelo " + list[0].source;
+      if (form.song_key.value) { bpmMsg = `BPM e tom preenchidos ${orig}. Confira se estão certos.`; drawHelpers(); return; }
+      bpmMsg = `BPM preenchido ${orig}. Estimando o tom pelo áudio…`; drawHelpers();
+    } else { bpmSugs = list; bpmMsg = "Analisando o trecho da música para estimar BPM e tom…"; drawHelpers(); }
+    // sem tom (ou sem certeza no catálogo): estima pelo trecho de 30 s da música (roda no aparelho)
     try {
       const pv = await sb.functions.invoke("song-lookup", { kind: "preview", title: form.title.value.trim(), artist: form.artist.value.trim(), preview_url: pickedPreview });
       if (!pv.data?.audio_b64) throw new Error("sem trecho");
@@ -236,15 +243,21 @@ async function songForm(el, id) {
       const { analyzeBytes } = await import("../lib/audio-analise.js"); const a = await analyzeBytes(bytes.buffer);
       if (!form.bpm.value && a.bpm) form.bpm.value = a.bpm;
       if (!form.song_key.value && a.key) form.song_key.value = a.key;
-      bpmAlt = a.alt || null; bpmSugs = [];
-      bpmMsg = "BPM e tom estimados pela análise do áudio. Confira e corrija se precisar.";
+      bpmSugs = [];
+      if (fromCat) {
+        // o catálogo manda no BPM; se o áudio discordar (e não for só o dobro/metade), mostra a outra opção para a pessoa escolher
+        const r = a.bpm / fromCat, near = [1, 2, 0.5].some((m) => Math.abs(r / m - 1) < 0.045);
+        bpmAn = a.bpm && !near ? a.bpm : null; bpmAlt = null;
+        bpmMsg = `BPM do catálogo; tom estimado pela análise do áudio. Confira e corrija se precisar.`;
+      } else { bpmAlt = a.alt || null; bpmMsg = "BPM e tom estimados pela análise do áudio. Confira e corrija se precisar."; }
     } catch (e) {
-      bpmMsg = list.length ? "Não achei com esse artista. Toque se alguma opção for a sua:" : "Não consegui estimar o BPM e o tom dessa música. Digite à mão.";
+      bpmMsg = fromCat ? "BPM preenchido pelo catálogo. Não consegui estimar o tom: digite à mão." : list.length ? "Não achei com esse artista. Toque se alguma opção for a sua:" : "Não consegui estimar o BPM e o tom dessa música. Digite à mão.";
     }
     drawHelpers();
   };
   form.artist.addEventListener("change", () => askBpm(false));
-  on(el, "click", "[data-askbpm]", () => { bpmAlt = null; askBpm(true); });
+  on(el, "click", "[data-askbpm]", () => { bpmAlt = null; bpmAn = null; askBpm(true); });
+  on(el, "click", "[data-anbpm]", (e, b) => { form.bpm.value = b.dataset.anbpm; bpmAn = null; drawHelpers(); });
   on(el, "click", "[data-altbpm]", (e, b) => { form.bpm.value = b.dataset.altbpm; bpmAlt = null; drawHelpers(); });
   on(el, "click", "[data-usebpm]", (e, b) => { fillBpm(bpmSugs[Number(b.dataset.usebpm)]); bpmSugs = []; bpmMsg = "BPM e tom preenchidos. Confira se estão certos."; drawHelpers(); });
 
@@ -309,7 +322,7 @@ async function songForm(el, id) {
     if (x.duration_sec) form.duration.value = fDur(x.duration_sec);
     setCover((extra && extra.cover) || x.cover || x.thumb);
     el.querySelector("#qres").innerHTML = `<p class="small" style="color:var(--accent-ink)">${icon("check")} Preenchido${src === "youtube" && !extra ? " (cantor pelo canal; álbum não encontrado)" : ""}. Confira os campos abaixo e corrija o que estiver errado.</p>`;
-    bpmSugs = []; bpmAlt = null; bpmMsg = ""; lastBpmTerm = ""; form.bpm.value = ""; form.song_key.value = ""; drawHelpers(); askBpm(false); fillLetra();
+    bpmSugs = []; bpmAlt = null; bpmAn = null; bpmMsg = ""; lastBpmTerm = ""; form.bpm.value = ""; form.song_key.value = ""; drawHelpers(); askBpm(false); fillLetra();
     form.scrollIntoView({ behavior: "smooth", block: "start" });
   });
   el.querySelector("#find")?.addEventListener("click", async () => {
