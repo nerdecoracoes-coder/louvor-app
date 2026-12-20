@@ -19,15 +19,14 @@ jobs:
               try:
                   with urllib.request.urlopen(r, timeout=30) as x: return x.status, x.read().decode("utf-8", "replace")
               except urllib.error.HTTPError as e: return e.code, e.read().decode("utf-8", "replace")
-          for song, artist in [("Jesus Meu Guia É","Raiz Coral"),("Bondade de Deus","Isaías Saad"),("Way Maker","Sinach"),("Digno de Tudo","Morada"),("Raridade","Anderson Freire"),("Jesus meu guia","")]:
-              look = f"song:{song} artist:{artist}".strip() if artist else song
-              typ = "both" if artist else "song"
-              st, body = get("https://api.getsong.co/search/?" + urllib.parse.urlencode({"api_key": key, "type": typ, "lookup": look, "limit": 3}))
-              print(f"== {song} / {artist or '-'}  -> HTTP {st}")
-              try:
-                  j = json.loads(body); s = j.get("search")
-                  if isinstance(s, list):
-                      for it in s[:3]: print("   ", it.get("title"), "|", (it.get("artist") or {}).get("name"), "| tempo", it.get("tempo"), "| key", it.get("key_of"))
-                  else: print("   resposta:", str(s)[:160])
-              except Exception: print("   corpo:", body[:200].replace(key, "***"))
+          for song, artist in [("Way Maker","Sinach"),("Bondade de Deus","Isaías Saad"),("Digno de Tudo","Morada"),("Jesus Meu Guia É","Raiz Coral"),("Raridade","Anderson Freire"),("Oceanos","Hillsong")]:
+              for typ, look in [("song", song), ("both", f"song:{song}"), ("both", f"song:{song} artist:{artist.split()[0]}")]:
+                  st, body = get("https://api.getsong.co/search/?" + urllib.parse.urlencode({"api_key": key, "type": typ, "lookup": look, "limit": 8}))
+                  print(f"== [{typ}] {look}  -> HTTP {st}")
+                  try:
+                      s = json.loads(body).get("search")
+                      if isinstance(s, list):
+                          for it in s[:6]: print("   ", it.get("title"), "|", (it.get("artist") or {}).get("name"), "| tempo", it.get("tempo"), "| key", it.get("key_of"))
+                      else: print("   resposta:", str(s)[:120])
+                  except Exception: print("   corpo:", body[:160].replace(key, "***"))
           PY
