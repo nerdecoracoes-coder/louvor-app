@@ -1766,9 +1766,9 @@ label.li input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--a
 .srchtop b { font-size: 17px; }
 .srchtop p { margin: 3px 0 0; font-size: 13.5px; line-height: 1.4; color: var(--muted); }
 .srchic { flex: none; width: 42px; height: 42px; border-radius: 14px; display: grid; place-items: center; background: var(--accent); color: #fff; box-shadow: 0 6px 16px rgba(var(--accent-rgb), .4); }
-.seg { display: flex; padding: 4px; margin-bottom: 12px; border-radius: 999px; background: rgba(var(--w), .08); }
-.seg button { flex: 1; height: 38px; border-radius: 999px; font-weight: 600; font-size: 14.5px; color: var(--muted); transition: background .2s, color .2s; }
-.seg button.on { background: var(--accent); color: #fff; box-shadow: 0 4px 12px rgba(var(--accent-rgb), .35); }
+.srchseg { display: flex; padding: 4px; margin-bottom: 12px; border-radius: 999px; background: rgba(var(--w), .08); }
+.srchseg button { flex: 1; height: 38px; border-radius: 999px; font-weight: 600; font-size: 14.5px; color: var(--muted); transition: background .2s, color .2s; }
+.srchseg button.on { background: var(--accent); color: #fff; box-shadow: 0 4px 12px rgba(var(--accent-rgb), .35); }
 .srchbar { display: flex; align-items: center; height: 58px; padding: 0 7px 0 18px; border-radius: 999px; background: var(--raised); border: 1.5px solid rgba(var(--w), .14); }
 :root[data-theme="light"] .srchbar { background: #fff; }
 .srchbar:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(var(--accent-rgb), .18); }
@@ -1781,3 +1781,48 @@ label.li input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--a
 .srchres .cover { width: 56px !important; height: 56px !important; border-radius: 14px; overflow: hidden; flex: none; }
 .srchres .t { display: block; font-weight: 600; line-height: 1.25; }
 .srchres .s { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
+
+/* ===== revisão geral de acabamento (skill Apple Design): mais calor e profundidade, sem exagero ===== */
+:root { --r-card: 18px; --r-ctl: 14px; --lift: 0 1px 0 rgba(var(--w), .05) inset, 0 8px 24px -12px rgba(0, 0, 0, .45); }
+:root[data-theme="light"] { --lift: 0 1px 2px rgba(22, 24, 36, .05), 0 10px 26px -14px rgba(22, 24, 36, .22); }
+/* cartões e listas agrupadas: cantos mais generosos e uma elevação suave */
+.card { border-radius: var(--r-card); box-shadow: var(--lift); }
+.list { border-radius: var(--r-card); box-shadow: var(--lift); }
+:root[data-theme="light"] .list { background: #fff; }
+.sheet { border-radius: 26px 26px 0 0; box-shadow: 0 -18px 50px -20px rgba(0, 0, 0, .6); }
+.sheet .grab { width: 40px; height: 5px; background: rgba(var(--w), .22); }
+/* botões: resposta imediata ao toque e a ação principal com presença */
+.btn { border-radius: var(--r-ctl); height: 48px; transition: background .15s, transform .1s ease-out, opacity .2s, box-shadow .2s; }
+.btn:active { transform: scale(.97); }
+.btn.sm { height: 38px; border-radius: 12px; }
+.btn.primary { box-shadow: 0 8px 20px -8px rgba(var(--accent-rgb), .75), inset 0 1px 0 rgba(255, 255, 255, .18); }
+.btn.primary:active { box-shadow: 0 3px 10px -4px rgba(var(--accent-rgb), .7); }
+.btn.ghost { box-shadow: inset 0 0 0 1px var(--line); }
+/* chips: o selecionado usa o azul da marca em vez de um bloco branco */
+.chip { height: 36px; padding: 0 15px; box-shadow: inset 0 0 0 1px var(--line); font-weight: 600; letter-spacing: -.005em; }
+.chip.on { background: var(--accent); color: #fff; box-shadow: 0 4px 12px -4px rgba(var(--accent-rgb), .7); }
+.chip.on .ic { color: #fff; }
+/* abas por texto: a ativa em azul com sublinhado firme */
+.tabs { gap: 24px; }
+.tabs a, .tabs button { font-weight: 600; transition: color .15s; }
+.tabs .on { color: var(--accent-ink); }
+.tabs .on::after { height: 3px; border-radius: 3px 3px 0 0; background: var(--accent); }
+/* cabeçalhos de seção: a ação ("Ver todos") em azul */
+.sec h2 { font-size: 17px; }
+.sec a, .sec .more { color: var(--accent-ink); font-weight: 600; font-size: 13.5px; }
+.sec a:hover, .sec .more:hover { color: var(--accent-ink); filter: brightness(1.15); }
+/* campos de formulário: mais altos, borda fina e brilho azul ao focar */
+.field > span { font-weight: 600; font-size: 13px; margin-bottom: 8px; }
+.field input:not([type=checkbox]):not([type=radio]):not([type=color]), .field select { height: 52px; border-radius: var(--r-ctl); }
+.field input:not([type=checkbox]):not([type=radio]):not([type=color]), .field select, .field textarea { border: 1.5px solid rgba(var(--w), .12); background: transparent; transition: border-color .15s, box-shadow .15s; }
+:root[data-theme="light"] .field input:not([type=checkbox]):not([type=radio]):not([type=color]), :root[data-theme="light"] .field select, :root[data-theme="light"] .field textarea { background: #fff; border-color: rgba(var(--w), .16); }
+.field textarea { border-radius: var(--r-ctl); }
+.input:focus, .field input:focus, .field select:focus, .field textarea:focus { background: transparent; border-color: var(--accent); box-shadow: 0 0 0 4px rgba(var(--accent-rgb), .16); }
+:root[data-theme="light"] .field input:focus, :root[data-theme="light"] .field select:focus, :root[data-theme="light"] .field textarea:focus { background: #fff; }
+/* estados vazios: ícone dentro de um círculo azul suave */
+.empty .ic { box-sizing: content-box; width: 26px; height: 26px; padding: 15px; border-radius: 50%; background: rgba(var(--accent-rgb), .14); color: var(--accent-ink); stroke-width: 1.5; margin-bottom: 4px; }
+.empty b { font-size: 17px; letter-spacing: -.01em; }
+/* avisos de movimento reduzido: sem deslizes nem escalas */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}

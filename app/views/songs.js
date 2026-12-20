@@ -141,7 +141,7 @@ async function songForm(el, id) {
   el.innerHTML = `<div class="pagehead"><a class="back" href="${id ? `#/musica/${id}` : "#/musicas"}">${icon("chevronLeft")}</a><h1>${id ? "Editar música" : "Nova música"}</h1></div>
   ${drive ? `<div class="card small muted mb row gap">${icon("cloud", "accent")}<span>Música importada do Google Drive. Título, artista, tom e BPM vêm do nome do projeto e são atualizados automaticamente.</span></div>` : ""}
   ${!id ? `<div class="srchcard mb" id="srch"><div class="srchtop"><span class="srchic">${icon("search")}</span><div><b>Buscar a música</b><p>Digite o título ou o artista, escolha na lista e o cadastro é preenchido para você conferir.</p></div></div>
-    <div class="seg" role="tablist"><button type="button" class="on" data-src="deezer">Deezer</button><button type="button" data-src="youtube">YouTube</button></div>
+    <div class="srchseg" role="tablist"><button type="button" class="on" data-src="deezer">Deezer</button><button type="button" data-src="youtube">YouTube</button></div>
     <div class="srchbar"><input id="q" placeholder="Ex.: Jesus meu guia" enterkeyhint="search" autocomplete="off"><button type="button" id="qgo" aria-label="Buscar">${icon("search")}</button></div>
     <div id="qres" class="srchres"></div></div>` : ""}
   <form class="card songform" id="f">
