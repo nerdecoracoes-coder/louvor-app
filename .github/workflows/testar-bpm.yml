@@ -1,0 +1,33 @@
+# Só leitura: testa a busca de BPM/tom no GetSongBPM com algumas músicas e mostra o que voltou (nunca mostra a chave).
+name: Testar busca de BPM e tom
+on:
+  workflow_dispatch:
+jobs:
+  testar:
+    runs-on: ubuntu-latest
+    env:
+      GSB: ${{ secrets.GETSONGBPM_KEY }}
+    steps:
+      - name: Buscar
+        run: |
+          test -n "$GSB" || { echo "Falta o segredo GETSONGBPM_KEY"; exit 1; }
+          python3 - <<'PY'
+          import os, json, urllib.parse, urllib.request
+          key = os.environ["GSB"]
+          def get(u):
+              r = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (Somos)"})
+              try:
+                  with urllib.request.urlopen(r, timeout=30) as x: return x.status, x.read().decode("utf-8", "replace")
+              except urllib.error.HTTPError as e: return e.code, e.read().decode("utf-8", "replace")
+          for song, artist in [("Jesus Meu Guia É","Raiz Coral"),("Bondade de Deus","Isaías Saad"),("Way Maker","Sinach"),("Digno de Tudo","Morada"),("Raridade","Anderson Freire"),("Jesus meu guia","")]:
+              look = f"song:{song} artist:{artist}".strip() if artist else song
+              typ = "both" if artist else "song"
+              st, body = get("https://api.getsong.co/search/?" + urllib.parse.urlencode({"api_key": key, "type": typ, "lookup": look, "limit": 3}))
+              print(f"== {song} / {artist or '-'}  -> HTTP {st}")
+              try:
+                  j = json.loads(body); s = j.get("search")
+                  if isinstance(s, list):
+                      for it in s[:3]: print("   ", it.get("title"), "|", (it.get("artist") or {}).get("name"), "| tempo", it.get("tempo"), "| key", it.get("key_of"))
+                  else: print("   resposta:", str(s)[:160])
+              except Exception: print("   corpo:", body[:200].replace(key, "***"))
+          PY
