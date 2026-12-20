@@ -175,7 +175,7 @@ async function songForm(el, id) {
     const t = [form.title.value, form.artist.value].filter(Boolean).join(" ");
     const sug = !drive && bpmSugs.length ? bpmSugs.map((x, i) => `<button type="button" class="chip" data-usebpm="${i}">${icon("check")} ${x.bpm} BPM${x.key ? ` · tom ${esc(x.key)}` : ""} — ${esc(x.title)}${x.artist ? ` (${esc(x.artist)})` : ""}${x.own ? " · seu repertório" : ""}</button>`).join("") : "";
     const altc = !drive && bpmAlt ? `<button type="button" class="chip" data-altbpm="${bpmAlt}">${icon("check")} Usar ${bpmAlt} BPM (o dobro ou a metade)</button>` : "";
-    const anc = !drive && bpmAn ? `<button type="button" class="chip" data-anbpm="${bpmAn}">${icon("check")} O áudio indica ${bpmAn} BPM — usar este</button>` : "";
+    const anc = !drive && bpmAn ? `<button type="button" class="chip" data-anbpm="${bpmAn}">${icon("check")} O catálogo indica ${String(bpmAn).replace(".", ",")} BPM — usar este</button>` : "";
     const nomsg = !drive && bpmMsg ? `<span class="tiny muted" style="width:100%">${esc(bpmMsg)}</span>` : "";
     const ask = !drive && t ? `<button type="button" class="chip" data-askbpm>${icon("search")} Buscar BPM e tom</button>` : "";
     const bh = el.querySelector("#bpmhelp"); if (bh) bh.innerHTML = nomsg + anc + altc + sug;
@@ -233,7 +233,7 @@ async function songForm(el, id) {
       fillBpm(list[0]); bpmSugs = []; fromCat = Number(list[0].bpm) || 0;
       const orig = list[0].own ? "do seu repertório" : "pelo " + list[0].source;
       if (form.song_key.value) { bpmMsg = `BPM e tom preenchidos ${orig}. Confira se estão certos.`; drawHelpers(); return; }
-      bpmMsg = `BPM preenchido ${orig}. Estimando o tom pelo áudio…`; drawHelpers();
+      bpmMsg = `BPM preenchido ${orig}. Conferindo com o áudio…`; drawHelpers();
     } else { bpmSugs = list; bpmMsg = "Analisando o trecho da música para estimar BPM e tom…"; drawHelpers(); }
     // sem tom (ou sem certeza no catálogo): estima pelo trecho de 30 s da música (roda no aparelho)
     try {
@@ -241,17 +241,22 @@ async function songForm(el, id) {
       if (!pv.data?.audio_b64) throw new Error("sem trecho");
       const bin = atob(pv.data.audio_b64), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       const { analyzeBytes } = await import("../lib/audio-analise.js"); const a = await analyzeBytes(bytes.buffer);
-      if (!form.bpm.value && a.bpm) form.bpm.value = a.bpm;
-      if (!form.song_key.value && a.key) form.song_key.value = a.key;
       bpmSugs = [];
       if (fromCat) {
-        // o catálogo manda no BPM; se o áudio discordar (e não for só o dobro/metade), mostra a outra opção para a pessoa escolher
-        const r = a.bpm / fromCat, near = [1, 2, 0.5].some((m) => Math.abs(r / m - 1) < 0.045);
-        bpmAn = a.bpm && !near ? a.bpm : null; bpmAlt = null;
-        bpmMsg = `BPM do catálogo; tom estimado pela análise do áudio. Confira e corrija se precisar.`;
-      } else { bpmAlt = a.alt || null; bpmMsg = "BPM e tom estimados pela análise do áudio. Confira e corrija se precisar."; }
+        // o BPM do catálogo costuma vir impreciso ou no dobro/metade: vale o medido no áudio desta gravação (a menos que a pessoa já tenha mexido)
+        const own = !!list[0]?.own;   // BPM do próprio repertório (feito pelos músicos) é confiável: não troca
+        if (!own && a.bpm && Number(form.bpm.value) === fromCat) form.bpm.value = a.bpm;
+        if (!form.song_key.value && a.key) form.song_key.value = a.key;
+        bpmAn = !own && a.bpm && Math.abs(a.bpm - fromCat) > 0.6 ? fromCat : null;   // o catálogo fica como opção
+        bpmAlt = a.alt || null;
+        bpmMsg = (own ? "BPM do seu repertório" : "BPM medido no áudio desta gravação") + (form.song_key.value ? "; tom do catálogo ou do áudio" : "") + ". Confira e corrija se precisar.";
+      } else {
+        if (!form.bpm.value && a.bpm) form.bpm.value = a.bpm;
+        if (!form.song_key.value && a.key) form.song_key.value = a.key;
+        bpmAlt = a.alt || null; bpmMsg = "BPM e tom estimados pela análise do áudio. Confira e corrija se precisar.";
+      }
     } catch (e) {
-      bpmMsg = fromCat ? "BPM preenchido pelo catálogo. Não consegui estimar o tom: digite à mão." : list.length ? "Não achei com esse artista. Toque se alguma opção for a sua:" : "Não consegui estimar o BPM e o tom dessa música. Digite à mão.";
+      bpmMsg = fromCat ? "BPM preenchido pelo catálogo (pode estar impreciso ou no dobro). Não consegui conferir com o áudio: confira e digite o tom." : list.length ? "Não achei com esse artista. Toque se alguma opção for a sua:" : "Não consegui estimar o BPM e o tom dessa música. Digite à mão.";
     }
     drawHelpers();
   };
