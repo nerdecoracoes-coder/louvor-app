@@ -140,26 +140,28 @@ async function songForm(el, id) {
   let cover = s?.cover_url || null;
   el.innerHTML = `<div class="pagehead"><a class="back" href="${id ? `#/musica/${id}` : "#/musicas"}">${icon("chevronLeft")}</a><h1>${id ? "Editar música" : "Nova música"}</h1></div>
   ${drive ? `<div class="card small muted mb row gap">${icon("cloud", "accent")}<span>Música importada do Google Drive. Título, artista, tom e BPM vêm do nome do projeto e são atualizados automaticamente.</span></div>` : ""}
-  ${!id ? `<div class="card mb" id="srch"><b>Buscar a música</b><p class="small muted" style="margin:2px 0 10px">Digite o título ou o artista, escolha na lista e o cadastro é preenchido para você conferir.</p>
-    <div class="row gap-s mb"><button type="button" class="chip on" data-src="deezer">Deezer</button><button type="button" class="chip" data-src="youtube">YouTube</button></div>
-    <div class="row gap-s"><input class="input grow" id="q" placeholder="Ex.: Jesus meu guia" enterkeyhint="search" autocomplete="off"><button type="button" class="btn primary" id="qgo" aria-label="Buscar">${icon("search")}</button></div>
-    <div id="qres" class="list mt"></div></div>` : ""}
-  <form class="card" id="f">
-    <div class="row gap mb"><span class="cover" style="width:84px;height:84px" id="cv">${cover ? `<img src="${attr(cover)}" alt="">` : icon("music")}</span>
+  ${!id ? `<div class="srchcard mb" id="srch"><div class="srchtop"><span class="srchic">${icon("search")}</span><div><b>Buscar a música</b><p>Digite o título ou o artista, escolha na lista e o cadastro é preenchido para você conferir.</p></div></div>
+    <div class="seg" role="tablist"><button type="button" class="on" data-src="deezer">Deezer</button><button type="button" data-src="youtube">YouTube</button></div>
+    <div class="srchbar"><input id="q" placeholder="Ex.: Jesus meu guia" enterkeyhint="search" autocomplete="off"><button type="button" id="qgo" aria-label="Buscar">${icon("search")}</button></div>
+    <div id="qres" class="srchres"></div></div>` : ""}
+  <form class="card songform" id="f">
+    <div class="row gap mb covrow"><span class="cover covbox" id="cv">${cover ? `<img src="${attr(cover)}" alt="">` : icon("music")}</span>
       <div class="col gap-s"><button type="button" class="btn ghost sm" id="upc">${icon("image")} Capa</button>${!drive ? `<button type="button" class="btn ghost sm" id="find">${icon("search")} Buscar informações</button>` : ""}</div></div>
-    <label class="field"><span>Título *</span><input name="title" required maxlength="200" value="${attr(s?.title || "")}" ${drive ? "disabled" : ""}></label>
-    <label class="field"><span>Artista</span><input name="artist" maxlength="120" value="${attr(s?.artist || "")}" ${drive ? "disabled" : ""}></label>
-    <label class="field"><span>Álbum</span><input name="album" maxlength="160" value="${attr(s?.album || "")}" placeholder="Ex.: Diante do Trono (Ao Vivo)"></label>
+    <h3 class="sfhead">Dados da música</h3>
+    <label class="field fic"><i>${icon("note")}</i><span>Título *</span><input name="title" required maxlength="200" value="${attr(s?.title || "")}" ${drive ? "disabled" : ""}></label>
+    <label class="field fic"><i>${icon("user")}</i><span>Artista</span><input name="artist" maxlength="120" value="${attr(s?.artist || "")}" ${drive ? "disabled" : ""}></label>
+    <label class="field fic"><i>${icon("vinyl")}</i><span>Álbum</span><input name="album" maxlength="160" value="${attr(s?.album || "")}" placeholder="Ex.: Diante do Trono (Ao Vivo)"></label>
     <div class="three"><label class="field"><span>Tom</span><input name="song_key" maxlength="8" value="${attr(s?.song_key || "")}" placeholder="Ex.: B" ${drive ? "disabled" : ""}></label>
       <label class="field"><span>BPM</span><input name="bpm" type="number" min="20" max="400" step="0.01" value="${s?.bpm ?? ""}" ${drive ? "disabled" : ""}></label>
       <label class="field"><span>Duração</span><input name="duration" placeholder="4:35" value="${s?.duration_sec ? fDur(s.duration_sec) : ""}" ${drive ? "disabled" : ""}></label></div>
     <div class="row gap-s small mb" id="bpmhelp" style="margin-top:-4px"></div>
-    <label class="field"><span>Classificações</span><input name="classification" maxlength="120" value="${attr(s?.classification || "")}" placeholder="Ex.: Louvor"></label>
-    <label class="field"><span>Observações gerais</span><textarea name="notes" maxlength="1000" placeholder="Ex.: Rafael tom D · Douglas tom B">${esc(s?.notes || "")}</textarea></label>
-    <label class="field"><span>Link da letra</span><input name="letra" type="url" value="${attr(typed.letra)}" placeholder="https://www.letras.mus.br/..."></label>
-    <label class="field"><span>Link do áudio</span><input name="audio" type="url" value="${attr(typed.audio)}" placeholder="Spotify, Deezer…"></label>
-    <label class="field"><span>Link do YouTube (vídeo)</span><input name="youtube_url" type="url" value="${attr(typed.video)}" placeholder="https://youtube.com/..."></label>
-    <label class="field"><span>Link da cifra</span><input name="chords_url" type="url" value="${attr(typed.cifra)}" placeholder="https://www.cifraclub.com.br/..."></label>
+    <label class="field fic"><i>${icon("tag")}</i><span>Classificações</span><input name="classification" maxlength="120" value="${attr(s?.classification || "")}" placeholder="Ex.: Louvor"></label>
+    <label class="field fic"><i>${icon("edit")}</i><span>Observações gerais</span><textarea name="notes" maxlength="1000" placeholder="Ex.: Rafael tom D · Douglas tom B">${esc(s?.notes || "")}</textarea></label>
+    <h3 class="sfhead">Links e referências</h3>
+    <label class="field fic"><i>${icon("lyrics")}</i><span>Link da letra</span><input name="letra" type="url" value="${attr(typed.letra)}" placeholder="https://www.letras.mus.br/..."></label>
+    <label class="field fic"><i>${icon("headphones")}</i><span>Link do áudio</span><input name="audio" type="url" value="${attr(typed.audio)}" placeholder="Spotify, Deezer…"></label>
+    <label class="field fic"><i>${icon("youtube")}</i><span>Link do YouTube (vídeo)</span><input name="youtube_url" type="url" value="${attr(typed.video)}" placeholder="https://youtube.com/..."></label>
+    <label class="field fic"><i>${icon("sheet")}</i><span>Link da cifra</span><input name="chords_url" type="url" value="${attr(typed.cifra)}" placeholder="https://www.cifraclub.com.br/..."></label>
     <div class="row gap-s small mb" id="helpers"></div>
     ${!drive ? `<p class="tiny muted" style="margin:-6px 0 12px">Sugestões de BPM e tom por <a href="https://getsongbpm.com" target="_blank" rel="noopener">GetSongBPM.com</a></p>` : ""}
     <div class="field"><span>Outros links</span><div id="links"></div><button type="button" class="btn ghost sm mt-s" id="addlink">${icon("plus")} Adicionar link</button></div>
