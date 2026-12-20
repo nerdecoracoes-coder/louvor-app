@@ -2,6 +2,7 @@
 //   { kind: "youtube", title, artist }  -> vídeos do YouTube (precisa do segredo YOUTUBE_API_KEY)
 //   { kind: "audio",   title, artist }  -> faixas do Deezer (busca aberta, sem chave)
 //   { kind: "bpm",     title, artist }  -> BPM e tom (precisa do segredo GETSONGBPM_KEY; Deezer como complemento)
+//   { kind: "letra",   title, artist }  -> link da letra no Letras.mus.br (confere se a página existe; se não der para conferir, devolve só como "provável")
 // Exige usuário logado (o JWT é conferido aqui, a função é publicada com --no-verify-jwt).
 const URL_ = Deno.env.get("SUPABASE_URL")!, ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
 const YT = Deno.env.get("YOUTUBE_API_KEY"), GSB = Deno.env.get("GETSONGBPM_KEY");
@@ -72,6 +73,36 @@ async function bpm(title: string, artist: string) {
   return { disabled: !GSB, results: out.slice(0, 4) };
 }
 
+// Link da letra: o Letras.mus.br usa /<cantor>/<música>/ sem acento e com hífen. Monta os candidatos e confere se a página existe.
+const slug = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/&/g, " e ").replace(/['’`´]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+const UA = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36";
+async function letra(title: string, artist: string) {
+  const tClean = title.replace(/\s*[\(\[][^\)\]]*[\)\]]/g, "").replace(/\s+[-–—]\s+(ao vivo|live|acústico|acustico|remaster.*|versão.*|version.*)$/i, "").trim();
+  const aClean = artist.replace(/\s*(\(|\[)?\b(part\.?|feat\.?|ft\.?|com)\b.*$/i, "").trim();
+  const aFirst = aClean.split(/\s*(?:,| e | & )\s*/i)[0];
+  const ts = [...new Set([slug(tClean), slug(title)].filter(Boolean))];
+  const as = [...new Set([slug(aClean), slug(aFirst)].filter(Boolean))];
+  if (!as.length || !ts.length) return { url: null };
+  const cands = as.flatMap((a) => ts.map((t) => `https://www.letras.mus.br/${a}/${t}/`)).slice(0, 4);
+  const want = norm(tClean || title);
+  let unknown: string | null = null;
+  for (const u of cands) {
+    try {
+      const r = await fetch(u, { headers: { "User-Agent": UA, "Accept-Language": "pt-BR,pt;q=0.9" }, redirect: "follow", signal: AbortSignal.timeout(6000) });
+      if (r.status === 404 || r.status === 410) continue;
+      if (r.status === 200) {
+        const html = (await r.text()).slice(0, 80_000);
+        const t = norm(/<title[^>]*>([^<]*)<\/title>/i.exec(html)?.[1] || "");
+        if (t && want && t.includes(want)) return { url: u, verified: true };
+        continue;
+      }
+      unknown ??= u;   // 403/429/5xx: o site não deixou conferir; não insiste
+      break;
+    } catch { unknown ??= u; break; }
+  }
+  return unknown ? { url: unknown, verified: false } : { url: null };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   if (req.method !== "POST") return json({ error: "Método não permitido" }, 405);
@@ -85,6 +116,7 @@ Deno.serve(async (req) => {
     if (body.kind === "youtube") return json(await youtube(`${title} ${artist}`.trim()));
     if (body.kind === "audio") return json({ results: await deezer(title, artist) });
     if (body.kind === "bpm") return json(await bpm(title, artist));
+    if (body.kind === "letra") return json(await letra(title, artist));
     if (body.kind === "preview") return json(await preview(title, artist, clean(body.preview_url, 400)));
     return json({ error: "Tipo de busca desconhecido." }, 400);
   } catch (e) { return json({ error: "A busca não respondeu agora. Tente de novo.", detail: String((e as Error).message) }, 502); }

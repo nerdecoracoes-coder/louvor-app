@@ -178,10 +178,11 @@ async function songForm(el, id) {
     const nomsg = !drive && bpmMsg ? `<span class="tiny muted" style="width:100%">${esc(bpmMsg)}</span>` : "";
     const ask = !drive && t ? `<button type="button" class="chip" data-askbpm>${icon("search")} Buscar BPM e tom</button>` : "";
     const bh = el.querySelector("#bpmhelp"); if (bh) bh.innerHTML = nomsg + altc + sug;
-    el.querySelector("#helpers").innerHTML = t ? ask + `<a class="chip" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(t)}">${icon("youtube")} Procurar no YouTube</a>
+    const lsug = letraSug && !form.letra.value.trim() ? `<button type="button" class="chip" data-useletra>${icon("check")} Usar link provável da letra</button>` : "";
+    el.querySelector("#helpers").innerHTML = t ? ask + lsug + `<a class="chip" target="_blank" rel="noopener" href="https://www.letras.mus.br/?q=${encodeURIComponent(t)}">${icon("lyrics")} Procurar a letra</a><a class="chip" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(t)}">${icon("youtube")} Procurar no YouTube</a>
       <a class="chip" target="_blank" rel="noopener" href="https://www.cifraclub.com.br/?q=${encodeURIComponent(t)}">${icon("search")} Procurar cifra</a>` : "";
   };
-  let bpmSugs = [], bpmMsg = "", lastBpmTerm = "", bpmAlt = null, pickedPreview = "";
+  let bpmSugs = [], bpmMsg = "", lastBpmTerm = "", bpmAlt = null, pickedPreview = "", letraSug = "";
   drawLinks(); drawHelpers();
   form.addEventListener("input", (e) => {
     if (e.target.dataset.ll) links[e.target.dataset.ll].label = e.target.value;
@@ -286,6 +287,15 @@ async function songForm(el, id) {
       return hit || null;
     } catch { return null; }
   };
+  // link da letra: se a página for conferida, preenche; se o site não deixar conferir, só sugere (um toque para usar)
+  const fillLetra = async () => {
+    letraSug = ""; if (!form.title.value.trim() || form.letra.value.trim()) { drawHelpers(); return; }
+    const r = await sb.functions.invoke("song-lookup", { kind: "letra", title: form.title.value, artist: form.artist.value });
+    const d = r.data || {}; if (!d.url || form.letra.value.trim()) return;
+    if (d.verified) { form.letra.value = d.url; toast("Link da letra preenchido."); } else letraSug = d.url;
+    drawHelpers();
+  };
+  on(form, "click", "[data-useletra]", () => { if (letraSug) { form.letra.value = letraSug; letraSug = ""; drawHelpers(); } });
   on(el, "click", "[data-pick]", async (e, b) => {
     const x = found[Number(b.dataset.pick)]; if (!x) return;
     let extra = null;
@@ -299,7 +309,7 @@ async function songForm(el, id) {
     if (x.duration_sec) form.duration.value = fDur(x.duration_sec);
     setCover((extra && extra.cover) || x.cover || x.thumb);
     el.querySelector("#qres").innerHTML = `<p class="small" style="color:var(--accent-ink)">${icon("check")} Preenchido${src === "youtube" && !extra ? " (cantor pelo canal; álbum não encontrado)" : ""}. Confira os campos abaixo e corrija o que estiver errado.</p>`;
-    bpmSugs = []; bpmAlt = null; bpmMsg = ""; lastBpmTerm = ""; form.bpm.value = ""; form.song_key.value = ""; drawHelpers(); askBpm(false);
+    bpmSugs = []; bpmAlt = null; bpmMsg = ""; lastBpmTerm = ""; form.bpm.value = ""; form.song_key.value = ""; drawHelpers(); askBpm(false); fillLetra();
     form.scrollIntoView({ behavior: "smooth", block: "start" });
   });
   el.querySelector("#find")?.addEventListener("click", async () => {
