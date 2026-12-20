@@ -4,6 +4,7 @@ import { FOLDER_MIME, folderIdFromInput, type DriveClient } from "./drive.ts";
 import { syncOrg, type CoverStore } from "./sync.ts";
 import { presignGet, presignPut, mpCreate, presignPart, mpComplete, mpAbort, remove as r2Remove, type R2Config } from "./r2.ts";
 import { createDemo, deleteDemo, cleanupDemo } from "./demo.ts";
+import { isTransientDriveError } from "./transient.ts";
 
 export interface Env {
   rest: string;            // <SUPABASE_URL>/rest/v1
@@ -13,6 +14,7 @@ export interface Env {
   publicUrl?: string;      // URL pública desta função, para o aviso de alterações do Drive
   drive: () => DriveClient;
   afterImport?: () => Promise<unknown>;   // dispara a versão leve depois de importar (ver light.ts)
+  lightKick?: () => Promise<{ kicked: boolean; reason: string }>;   // relógio do banco: dispara a light.yml se houver fila e ela não estiver rodando
   storage?: string;        // <SUPABASE_URL>/storage/v1 (padrão: derivado de rest)
   publicStorage?: string;  // endereço público do armazenamento, se diferente
   r2?: R2Config | null;    // Cloudflare R2 (versão leve das faixas); sem ele o player usa o WAV do Drive
@@ -98,17 +100,25 @@ export async function handleSync(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
   // 2a) Conversor da versão leve (GitHub): pede a fila e informa o resultado. Protegido pelo mesmo segredo do agendamento.
   const mode = url.searchParams.get("mode");
-  if (mode === "light-queue" || mode === "light-done" || mode === "peaks-queue") {
+  if (mode === "light-queue" || mode === "light-done" || mode === "peaks-queue" || mode === "light-kick") {
     if (!env.cronSecret || !safeEqual(req.headers.get("x-cron-secret") ?? "", env.cronSecret)) return json({ error: "forbidden" }, 403);
+    if (mode === "light-kick") {
+      // chamado pelo pg_cron a cada 10 min: só dispara a conversão se houver algo na fila
+      const pend = (await db.rpc("light_queue", { p_limit: 1 })) as unknown[];
+      if (!pend?.length) return json({ kicked: false, reason: "fila vazia" });
+      return json(env.lightKick ? await env.lightKick() : { kicked: false, reason: "disparo não configurado" });
+    }
     if (mode === "peaks-queue") return json({ items: await db.rpc("peaks_queue", { p_limit: Number(url.searchParams.get("limit") ?? 30) }) });
     if (mode === "light-queue") return json({ items: await db.rpc("light_queue", { p_limit: Number(url.searchParams.get("limit") ?? 40) }) });
     const body = await req.json().catch(() => ({}));
     for (const it of (body.items ?? []) as any[]) {
       const prev = await db.one("light_audio", `drive_file_id=eq.${encodeURIComponent(it.drive_file_id)}&src=eq.${encodeURIComponent(it.src)}`);
+      // erro passageiro do Drive (limite por minuto, 429, 5xx, rede) NÃO conta tentativa e volta à fila em ~5 min
+      const transient = !!it.error && (it.transient === true || isTransientDriveError(String(it.error)));
       await db.upsertQuiet("light_audio", {
         org_id: it.org_id, drive_file_id: it.drive_file_id, src: it.src, key: it.error ? null : it.key, info: it.error ? null : it.info,
         bytes: it.error ? null : it.bytes ?? null, error: it.error ? String(it.error).slice(0, 500) : null,
-        attempts: it.error ? (prev?.attempts ?? 0) + 1 : prev?.attempts ?? 0, updated_at: new Date().toISOString(),
+        transient, attempts: it.error ? (transient ? prev?.attempts ?? 0 : (prev?.attempts ?? 0) + 1) : prev?.attempts ?? 0, updated_at: new Date().toISOString(),
       }, "drive_file_id,src");
     }
     return json({ ok: true });
