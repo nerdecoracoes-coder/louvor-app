@@ -85,31 +85,46 @@ async function bpm(title: string, artist: string) {
   return { disabled: !GSB, results: out.slice(0, 4) };
 }
 
-// Link da letra: o Letras.mus.br usa /<cantor>/<música>/ sem acento e com hífen. Monta os candidatos e confere se a página existe.
+// Link da letra: o Letras.mus.br usa /<cantor>/<música>/ sem acento e com hífen, mas o nome do cantor no Letras nem sempre é o do Deezer
+// (ex.: "Kemuel" fica em /coral-kemuel/) e o título pode variar ("Reunimos-nos" x "Reunimo-nos"). Por isso lê a página do artista
+// (que lista as músicas) e escolhe a que mais se parece; só depois tenta o endereço direto.
 const slug = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/&/g, " e ").replace(/['’`´]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 const UA = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36";
+const stem = (w: string) => (w.length > 4 && w.endsWith("s") ? w.slice(0, -1) : w);
+const toks = (x: string) => new Set(norm(x).split(" ").filter(Boolean).map(stem));
+const sim = (a: string, b: string) => { const A = toks(a), B = toks(b); let i = 0; for (const t of A) if (B.has(t)) i++; return i / ((A.size + B.size - i) || 1); };
+const hit = async (u: string) => fetch(u, { headers: { "User-Agent": UA, "Accept-Language": "pt-BR,pt;q=0.9" }, redirect: "follow", signal: AbortSignal.timeout(6000) });
 async function letra(title: string, artist: string) {
-  const tClean = title.replace(/\s*[\(\[][^\)\]]*[\)\]]/g, "").replace(/\s+[-–—]\s+(ao vivo|live|acústico|acustico|remaster.*|versão.*|version.*)$/i, "").trim();
+  const tClean = title.replace(/\s*[\(\[][^\)\]]*[\)\]]/g, "").replace(/\s+[-–—]\s+(ao vivo|live|acústico|acustico|remaster.*|versão.*|version.*)$/i, "").trim() || title;
   const aClean = artist.replace(/\s*(\(|\[)?\b(part\.?|feat\.?|ft\.?|com)\b.*$/i, "").trim();
   const aFirst = aClean.split(/\s*(?:,| e | & )\s*/i)[0];
-  const ts = [...new Set([slug(tClean), slug(title)].filter(Boolean))];
-  const as = [...new Set([slug(aClean), slug(aFirst)].filter(Boolean))];
-  if (!as.length || !ts.length) return { url: null };
-  const cands = as.flatMap((a) => ts.map((t) => `https://www.letras.mus.br/${a}/${t}/`)).slice(0, 4);
-  const want = norm(tClean || title);
+  const bases = [...new Set([slug(aClean), slug(aFirst)].filter(Boolean))];
+  if (!bases.length) return { url: null };
+  const arts = [...new Set(bases.flatMap((b) => [b, "coral-" + b, "banda-" + b, "ministerio-" + b, "grupo-" + b]))].slice(0, 6);
   let unknown: string | null = null;
-  for (const u of cands) {
+  // 1) página do artista -> música mais parecida (tolera "Reunimos-nos" x "Reunimo-nos", sem exigir o mesmo nome de artista)
+  for (const a of arts) {
     try {
-      const r = await fetch(u, { headers: { "User-Agent": UA, "Accept-Language": "pt-BR,pt;q=0.9" }, redirect: "follow", signal: AbortSignal.timeout(6000) });
+      const r = await hit(`https://www.letras.mus.br/${a}/`);
       if (r.status === 404 || r.status === 410) continue;
-      if (r.status === 200) {
-        const html = (await r.text()).slice(0, 80_000);
-        const t = norm(/<title[^>]*>([^<]*)<\/title>/i.exec(html)?.[1] || "");
-        if (t && want && t.includes(want)) return { url: u, verified: true };
-        continue;
+      if (r.status !== 200) { unknown ??= `https://www.letras.mus.br/${bases[0]}/${slug(tClean)}/`; break; }
+      const html = (await r.text()).slice(0, 900_000), found = new Map<string, number>();
+      for (const m of html.matchAll(new RegExp(`href="(?:https://www\\.letras\\.mus\\.br)?/${a}/([a-z0-9-]+)/?"`, "g"))) {
+        const sl = m[1]; if (["discografia", "mais-acessadas", "mais-tocadas", "fotos", "ordem-alfabetica", "albuns"].includes(sl)) continue;
+        if (!found.has(sl)) found.set(sl, sim(sl.replace(/-/g, " "), tClean));
       }
-      unknown ??= u;   // 403/429/5xx: o site não deixou conferir; não insiste
-      break;
+      const best = [...found.entries()].sort((x, y) => y[1] - x[1])[0];
+      if (best && best[1] >= 0.6) return { url: `https://www.letras.mus.br/${a}/${best[0]}/`, verified: true };
+    } catch { unknown ??= `https://www.letras.mus.br/${bases[0]}/${slug(tClean)}/`; break; }
+  }
+  // 2) endereço direto (cantor/música) conferindo o título da página
+  const ts = [...new Set([slug(tClean), slug(title)].filter(Boolean))], want = norm(tClean);
+  for (const u of bases.flatMap((a) => ts.map((t) => `https://www.letras.mus.br/${a}/${t}/`)).slice(0, 4)) {
+    try {
+      const r = await hit(u);
+      if (r.status === 404 || r.status === 410) continue;
+      if (r.status === 200) { const t = norm(/<title[^>]*>([^<]*)<\/title>/i.exec((await r.text()).slice(0, 80_000))?.[1] || ""); if (t && want && t.includes(want)) return { url: u, verified: true }; continue; }
+      unknown ??= u; break;
     } catch { unknown ??= u; break; }
   }
   return unknown ? { url: unknown, verified: false } : { url: null };
