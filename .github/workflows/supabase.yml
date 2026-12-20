@@ -40,6 +40,8 @@ jobs:
           VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          GETSONGBPM_KEY: ${{ secrets.GETSONGBPM_KEY }}
         run: |
           test -n "$GOOGLE_SERVICE_ACCOUNT" || { echo "Falta o secret GOOGLE_SERVICE_ACCOUNT"; exit 1; }
           test -n "$CRON_SECRET" || { echo "Falta o secret CRON_SECRET"; exit 1; }
@@ -55,6 +57,9 @@ jobs:
             supabase secrets set --project-ref "$PROJECT_REF" GH_DISPATCH_TOKEN="$GH_DISPATCH_TOKEN" --yes
             echo "Disparo da versão leve configurado."
           fi
+          # busca de vídeo (YouTube) e de BPM/tom (GetSongBPM) no cadastro de música, quando configuradas
+          if [ -n "$YOUTUBE_API_KEY" ]; then supabase secrets set --project-ref "$PROJECT_REF" YOUTUBE_API_KEY="$YOUTUBE_API_KEY" --yes; echo "Busca no YouTube configurada."; fi
+          if [ -n "$GETSONGBPM_KEY" ]; then supabase secrets set --project-ref "$PROJECT_REF" GETSONGBPM_KEY="$GETSONGBPM_KEY" --yes; echo "Busca de BPM configurada."; fi
           # aviso no celular (push), quando configurado
           if [ -n "$VAPID_PUBLIC_KEY" ] && [ -n "$VAPID_PRIVATE_KEY" ]; then
             supabase secrets set --project-ref "$PROJECT_REF" VAPID_PUBLIC_KEY="$VAPID_PUBLIC_KEY" VAPID_PRIVATE_KEY="$VAPID_PRIVATE_KEY" VAPID_SUBJECT="${VAPID_SUBJECT:-mailto:contato@example.org}" --yes
