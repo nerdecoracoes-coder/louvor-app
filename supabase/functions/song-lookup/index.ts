@@ -13,13 +13,19 @@ const get = async (u: string, init?: RequestInit) => { const r = await fetch(u, 
 async function youtube(q: string) {
   if (!YT) return { disabled: true, results: [] };
   const j = await get(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=6&safeSearch=none&q=${encodeURIComponent(q)}&key=${YT}`);
-  return { results: (j.items || []).map((i: any) => ({ title: i.snippet?.title, channel: i.snippet?.channelTitle, thumb: i.snippet?.thumbnails?.medium?.url, url: `https://www.youtube.com/watch?v=${i.id?.videoId}` })).filter((r: any) => r.url.includes("v=") && !r.url.endsWith("=undefined")) };
+  const items = (j.items || []).filter((i: any) => i.id?.videoId);
+  const dur: Record<string, number> = {};
+  try {   // duração dos vídeos (1 ponto de cota)
+    const v = await get(`https://www.googleapis.com/youtube/v3/videos?part=contentDetails&id=${items.map((i: any) => i.id.videoId).join(",")}&key=${YT}`);
+    for (const x of v.items || []) { const m = /PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(x.contentDetails?.duration || ""); if (m) dur[x.id] = (+(m[1] || 0)) * 3600 + (+(m[2] || 0)) * 60 + (+(m[3] || 0)); }
+  } catch { /* sem duração */ }
+  return { results: items.map((i: any) => ({ title: i.snippet?.title, channel: i.snippet?.channelTitle, thumb: i.snippet?.thumbnails?.medium?.url, cover: i.snippet?.thumbnails?.high?.url, duration_sec: dur[i.id.videoId] || null, url: `https://www.youtube.com/watch?v=${i.id.videoId}` })) };
 }
 async function deezer(title: string, artist: string) {
   const q = artist ? `artist:"${artist}" track:"${title}"` : title;
   let j = await get(`https://api.deezer.com/search?limit=6&q=${encodeURIComponent(q)}`);
   if (!j.data?.length && artist) j = await get(`https://api.deezer.com/search?limit=6&q=${encodeURIComponent(`${title} ${artist}`)}`);
-  return (j.data || []).map((t: any) => ({ id: t.id, title: t.title, artist: t.artist?.name, thumb: t.album?.cover_medium, url: t.link }));
+  return (j.data || []).map((t: any) => ({ id: t.id, title: t.title, artist: t.artist?.name, album: t.album?.title, thumb: t.album?.cover_medium, cover: t.album?.cover_xl || t.album?.cover_big, duration_sec: t.duration || null, url: t.link }));
 }
 async function bpm(title: string, artist: string) {
   const out: any[] = [];
@@ -47,7 +53,7 @@ Deno.serve(async (req) => {
   const u = await fetch(`${URL_}/auth/v1/user`, { headers: { apikey: ANON, authorization: auth } }).catch(() => null);
   if (!u || !u.ok) return json({ error: "Entre na sua conta para buscar." }, 401);
   const body = await req.json().catch(() => ({}));
-  const title = clean(body.title, 160), artist = clean(body.artist, 120);
+  const title = clean(body.q ?? body.title, 160), artist = clean(body.artist, 120);
   if (!title) return json({ error: "Informe o título." }, 400);
   try {
     if (body.kind === "youtube") return json(await youtube(`${title} ${artist}`.trim()));

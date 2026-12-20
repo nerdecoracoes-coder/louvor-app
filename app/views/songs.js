@@ -140,6 +140,10 @@ async function songForm(el, id) {
   let cover = s?.cover_url || null;
   el.innerHTML = `<div class="pagehead"><a class="back" href="${id ? `#/musica/${id}` : "#/musicas"}">${icon("chevronLeft")}</a><h1>${id ? "Editar música" : "Nova música"}</h1></div>
   ${drive ? `<div class="card small muted mb row gap">${icon("cloud", "accent")}<span>Música importada do Google Drive. Título, artista, tom e BPM vêm do nome do projeto e são atualizados automaticamente.</span></div>` : ""}
+  ${!id ? `<div class="card mb" id="srch"><b>Buscar a música</b><p class="small muted" style="margin:2px 0 10px">Digite o título ou o artista, escolha na lista e o cadastro é preenchido para você conferir.</p>
+    <div class="row gap-s mb"><button type="button" class="chip on" data-src="deezer">Deezer</button><button type="button" class="chip" data-src="youtube">YouTube</button></div>
+    <div class="row gap-s"><input class="input grow" id="q" placeholder="Ex.: Jesus meu guia" enterkeyhint="search" autocomplete="off"><button type="button" class="btn primary" id="qgo" aria-label="Buscar">${icon("search")}</button></div>
+    <div id="qres" class="list mt"></div></div>` : ""}
   <form class="card" id="f">
     <div class="row gap mb"><span class="cover" style="width:84px;height:84px" id="cv">${cover ? `<img src="${attr(cover)}" alt="">` : icon("music")}</span>
       <div class="col gap-s"><button type="button" class="btn ghost sm" id="upc">${icon("image")} Capa</button>${!drive ? `<button type="button" class="btn ghost sm" id="find">${icon("search")} Buscar informações</button>` : ""}</div></div>
@@ -211,6 +215,39 @@ async function songForm(el, id) {
   form.artist.addEventListener("change", () => askBpm(false));
   on(el, "click", "[data-askbpm]", () => { bpmSug = null; askBpm(true); });
   on(el, "click", "[data-usebpm]", () => { form.bpm.value = bpmSug.bpm; if (bpmSug.key) form.song_key.value = bpmSug.key; bpmSug = null; drawHelpers(); toast("BPM e tom preenchidos. Confira se estão certos."); });
+
+  // Busca por nome (música nova): lista com capa; ao escolher, preenche o formulário e a pessoa corrige o que precisar.
+  let src = "deezer";
+  const setCover = (u) => { if (!u) return; cover = u; el.querySelector("#cv").innerHTML = `<img src="${attr(u)}" alt="">`; };
+  const ytSplit = (t) => {
+    const x = String(t || "").replace(/\s*[\(\[][^\)\]]*(oficial|official|ao vivo|live|clipe|video|vídeo|lyric|letra|audio|áudio|hd|4k)[^\)\]]*[\)\]]/gi, "").replace(/\s+/g, " ").trim();
+    const m = x.split(/\s[-–—|]\s/); return m.length >= 2 ? { artist: m[0].trim(), title: m.slice(1).join(" - ").trim() } : { artist: "", title: x };
+  };
+  let found = [];
+  const runSearch = async () => {
+    const q = el.querySelector("#q").value.trim(); if (!q) return toast("Digite o nome da música.");
+    const box = el.querySelector("#qres"); box.innerHTML = spinner();
+    const r = await sb.functions.invoke("song-lookup", { kind: src === "youtube" ? "youtube" : "audio", q });
+    const d = r.data || {};
+    if (r.error || d.error) { box.innerHTML = `<p class="small muted">${esc(r.error?.message || d.error)}</p>`; return; }
+    if (d.disabled) { box.innerHTML = `<p class="small muted">A busca no YouTube ainda não está ativada. Use o Deezer ou preencha à mão.</p>`; return; }
+    found = d.results || [];
+    box.innerHTML = found.length ? found.map((x, i) => `<button type="button" class="li" data-pick="${i}"><span class="cover" style="width:52px;height:52px">${x.thumb ? `<img src="${attr(x.thumb)}" alt="">` : icon("music")}</span>
+      <span class="grow"><span class="t">${esc(x.title)}</span><span class="s">${esc(x.artist || x.channel || "")}${x.duration_sec ? " · " + fDur(x.duration_sec) : ""}</span></span></button>`).join("") : `<p class="small muted">Nada encontrado. Tente outro nome ou preencha à mão.</p>`;
+  };
+  on(el, "click", "[data-src]", (e, b) => { src = b.dataset.src; el.querySelectorAll("[data-src]").forEach((x) => x.classList.toggle("on", x === b)); if (el.querySelector("#q").value.trim()) runSearch(); });
+  el.querySelector("#qgo")?.addEventListener("click", runSearch);
+  el.querySelector("#q")?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); runSearch(); } });
+  on(el, "click", "[data-pick]", (e, b) => {
+    const x = found[Number(b.dataset.pick)]; if (!x) return;
+    if (src === "youtube") { const t = ytSplit(x.title); form.title.value = t.title || x.title; if (t.artist) form.artist.value = t.artist; form.youtube_url.value = x.url; }
+    else { form.title.value = x.title; form.artist.value = x.artist || ""; if (x.album) form.album.value = x.album; if (x.url) form.audio.value = x.url; }
+    if (x.duration_sec) form.duration.value = fDur(x.duration_sec);
+    setCover(x.cover || x.thumb);
+    el.querySelector("#qres").innerHTML = `<p class="small" style="color:var(--accent-ink)">${icon("check")} Preenchido. Confira os campos abaixo e corrija o que estiver errado.</p>`;
+    bpmSug = null; lastBpmTerm = ""; drawHelpers(); askBpm(false);
+    form.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
   el.querySelector("#find")?.addEventListener("click", async () => {
     const term = [form.title.value, form.artist.value].filter(Boolean).join(" ");
     if (!term) return toast("Digite o título primeiro.");
