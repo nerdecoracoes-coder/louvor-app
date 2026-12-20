@@ -154,7 +154,7 @@ async function songForm(el, id) {
     <div class="three"><label class="field"><span>Tom</span><input name="song_key" maxlength="8" value="${attr(s?.song_key || "")}" placeholder="Ex.: B" ${drive ? "disabled" : ""}></label>
       <label class="field"><span>BPM</span><input name="bpm" type="number" min="20" max="400" step="0.01" value="${s?.bpm ?? ""}" ${drive ? "disabled" : ""}></label>
       <label class="field"><span>Duração</span><input name="duration" placeholder="4:35" value="${s?.duration_sec ? fDur(s.duration_sec) : ""}" ${drive ? "disabled" : ""}></label></div>
-    <div class="row gap-s small mb" id="bpmhelp" style="margin-top:-4px"></div>
+    <div class="row gap-s small mb bpmhelp" id="bpmhelp"></div>
     <label class="field fic"><i>${icon("tag")}</i><span>Classificações</span><input name="classification" maxlength="120" value="${attr(s?.classification || "")}" placeholder="Ex.: Louvor"></label>
     <label class="field fic"><i>${icon("edit")}</i><span>Observações gerais</span><textarea name="notes" maxlength="1000" placeholder="Ex.: Rafael tom D · Douglas tom B">${esc(s?.notes || "")}</textarea></label>
     <h3 class="sfhead">Links e referências</h3>
@@ -162,7 +162,7 @@ async function songForm(el, id) {
     <label class="field fic"><i>${icon("headphones")}</i><span>Link do áudio</span><input name="audio" type="url" value="${attr(typed.audio)}" placeholder="Spotify, Deezer…"></label>
     <label class="field fic"><i>${icon("youtube")}</i><span>Link do YouTube (vídeo)</span><input name="youtube_url" type="url" value="${attr(typed.video)}" placeholder="https://youtube.com/..."></label>
     <label class="field fic"><i>${icon("sheet")}</i><span>Link da cifra</span><input name="chords_url" type="url" value="${attr(typed.cifra)}" placeholder="https://www.cifraclub.com.br/..."></label>
-    <div class="row gap-s small mb" id="helpers"></div>
+    <div class="row gap-s small mb bpmhelp" id="helpers"></div>
     ${!drive ? `<p class="tiny muted" style="margin:-6px 0 12px">Sugestões de BPM e tom por <a href="https://getsongbpm.com" target="_blank" rel="noopener">GetSongBPM.com</a></p>` : ""}
     <div class="field"><span>Outros links</span><div id="links"></div><button type="button" class="btn ghost sm mt-s" id="addlink">${icon("plus")} Adicionar link</button></div>
     <button class="btn primary block" id="save">${id ? "Salvar" : "Cadastrar música"}</button>
@@ -174,9 +174,9 @@ async function songForm(el, id) {
   const drawHelpers = () => {
     const t = [form.title.value, form.artist.value].filter(Boolean).join(" ");
     const sug = !drive && bpmSugs.length ? bpmSugs.map((x, i) => `<button type="button" class="chip" data-usebpm="${i}">${icon("check")} ${x.bpm} BPM${x.key ? ` · tom ${esc(x.key)}` : ""} — ${esc(x.title)}${x.artist ? ` (${esc(x.artist)})` : ""}${x.own ? " · seu repertório" : ""}</button>`).join("") : "";
-    const altc = !drive && bpmAlt ? `<button type="button" class="chip" data-altbpm="${bpmAlt}">${icon("check")} Usar ${bpmAlt} BPM (o dobro ou a metade)</button>` : "";
+    const altc = !drive && bpmAlt ? `<button type="button" class="chip" data-altbpm="${bpmAlt}">${icon("check")} Usar ${bpmAlt} BPM (${bpmAlt < Number(form.bpm.value) ? "metade — para música lenta" : "dobro"})</button>` : "";
     const anc = !drive && bpmAn ? `<button type="button" class="chip" data-anbpm="${bpmAn}">${icon("check")} O catálogo indica ${String(bpmAn).replace(".", ",")} BPM — usar este</button>` : "";
-    const nomsg = !drive && bpmMsg ? `<span class="tiny muted" style="width:100%">${esc(bpmMsg)}</span>` : "";
+    const nomsg = !drive && bpmMsg ? `<span class="bpmnote">${icon("sparkle")}<span>${esc(bpmMsg)}</span></span>` : "";
     const ask = !drive && t ? `<button type="button" class="chip" data-askbpm>${icon("search")} Buscar BPM e tom</button>` : "";
     const bh = el.querySelector("#bpmhelp"); if (bh) bh.innerHTML = nomsg + anc + altc + sug;
     const lsug = letraSug && !form.letra.value.trim() ? `<button type="button" class="chip" data-useletra>${icon("check")} Usar link provável da letra</button>` : "";
