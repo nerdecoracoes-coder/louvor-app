@@ -25,7 +25,7 @@ export function songRow(s, { selectable = false, selected = false } = {}) {
     <a class="cover" href="#/musica/${s.id}">${s.cover_url ? `<img src="${attr(s.cover_url)}" alt="" loading="lazy">` : icon("music")}</a>
     <a href="#/musica/${s.id}" style="color:inherit;min-width:0" class="grow">
       <div class="t ellipsis">${esc(s.title)}</div>
-      <div class="s">${s.artist ? `<span>${esc(s.artist)}</span>` : ""}${s.song_key ? `<span>Tom ${esc(s.song_key)}</span>` : ""}${s.bpm ? `<span>${Number(s.bpm)} BPM</span>` : ""}${s.duration_sec ? `<span>${fDur(s.duration_sec)}</span>` : ""}</div>
+      <div class="s">${s.artist ? `<span>${esc(s.artist)}</span>` : ""}${s.song_key ? `<span class="k">Tom ${esc(s.song_key)}</span>` : ""}${s.bpm ? `<span class="k">${Number(s.bpm)} BPM</span>` : ""}${s.duration_sec ? `<span>${fDur(s.duration_sec)}</span>` : ""}</div>
       <div class="ind">${vs ? `<span class="tag soft">VS</span>` : ""}${s.youtube_url ? `<span class="tag gray">YouTube</span>` : ""}${s.chords_url ? `<span class="tag gray">Cifra</span>` : ""}
         ${s.lyr0 != null || s.lyrics?.blocks?.length ? `<span class="tag gray">Letra</span>` : ""}${s.files_count ? `<span class="tag gray">${s.files_count} arquivo(s)</span>` : ""}${(s.links || []).length ? `<span class="tag gray">Links</span>` : ""}
         ${st ? `<span class="tag ${st[1]}">${st[0]}</span>` : ""}${s.duplicate_of ? `<span class="tag warn">Possível duplicada</span>` : ""}</div></a>
@@ -72,7 +72,7 @@ async function library(_, el, alive) {
   };
   const processing = rows.filter((r) => ["processing", "waiting_files"].includes(r.status)).length;
   el.innerHTML = `<div class="pagehead"><h1>Músicas</h1>${isStaff() ? `<a class="iconbtn" href="#/org/drive" aria-label="Google Drive">${icon("cloud")}</a><a class="iconbtn add" href="#/musicas/nova" aria-label="Adicionar música">${icon("plus")}</a>` : ""}</div>
-    ${processing ? `<div class="card mb row gap small">${icon("refresh", "accent")}<span>${processing} música(s) ainda sendo processada(s) a partir do Google Drive.</span></div>` : ""}
+    ${processing ? `<div class="card tinted mb row gap small">${icon("refresh", "accent")}<span>${processing} música(s) ainda sendo processada(s) a partir do Google Drive.</span></div>` : ""}
     <div class="tabsbar" role="tablist"><button class="on" data-tab="musicas">Músicas</button><button data-tab="artistas">Artistas</button><button data-tab="vs">Com VS</button></div>
     <label class="search srch" id="sbox" style="display:block">${icon("search")}<input class="input" id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Pesquisar música ou artista"></label>
     <div class="small muted" id="count"></div>

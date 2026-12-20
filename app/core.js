@@ -610,5 +610,5 @@ export async function loadRoleIcons() {
 // atalhos redondos (como na referência visual): ícone em círculo + rótulo
 export function quickRow(items) {
   const on = items.filter(Boolean);
-  return on.length ? `<nav class="quick" aria-label="Atalhos">${on.map(([ic, label, href]) => `<a href="${href}"><i>${icon(ic)}</i><span>${esc(label)}</span></a>`).join("")}</nav>` : "";
+  return on.length ? `<nav class="quick" aria-label="Atalhos">${on.map(([ic, label, href]) => `<a class="qc-${ic}" href="${href}"><i>${icon(ic)}</i><span>${esc(label)}</span></a>`).join("")}</nav>` : "";
 }

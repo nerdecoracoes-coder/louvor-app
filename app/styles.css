@@ -1826,3 +1826,35 @@ label.li input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--a
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* ===== cor: paleta de apoio (sem roxo) e uso em atalhos, listas, avisos e abas ===== */
+:root { --c-coral: 250, 97, 65; --c-coral-ink: #FF8C72; --c-amber: 229, 180, 90; --c-amber-ink: #F0C26E; --c-green: 95, 207, 159; --c-green-ink: #62D3A4; --c-teal: 79, 195, 217; --c-teal-ink: #6FD0E3; --c-rose: 226, 89, 97; --c-rose-ink: #FF8A93; }
+:root[data-theme="light"] { --c-coral-ink: #C93A1B; --c-amber-ink: #9A6A0B; --c-green-ink: #13805A; --c-teal-ink: #0E7C95; --c-rose-ink: #BE2F3C; }
+/* atalhos redondos: cada um com a sua cor */
+.quick a { --qc: var(--accent-rgb); --qi: var(--accent-ink); }
+.quick a.qc-music, .quick a.qc-megaphone { --qc: var(--c-coral); --qi: var(--c-coral-ink); }
+.quick a.qc-gift, .quick a.qc-star { --qc: var(--c-amber); --qi: var(--c-amber-ink); }
+.quick a.qc-play, .quick a.qc-heart { --qc: var(--c-green); --qi: var(--c-green-ink); }
+.quick a.qc-users, .quick a.qc-layers, .quick a.qc-inbox { --qc: var(--c-teal); --qi: var(--c-teal-ink); }
+.quick a i { background: rgba(var(--qc), .15); color: var(--qi); box-shadow: inset 0 0 0 1.5px rgba(var(--qc), .38); }
+:root[data-theme="light"] .quick a i { background: rgba(var(--qc), .13); box-shadow: inset 0 0 0 1.5px rgba(var(--qc), .34); }
+.quick a i .ic { stroke-width: 1.7; }
+.quick a span { color: var(--text); font-weight: 600; opacity: .85; }
+.quick a:active i { box-shadow: inset 0 0 0 2px rgba(var(--qc), .9), 0 0 0 5px rgba(var(--qc), .16); color: var(--qi); }
+/* chips com ícone: ícone azul */
+.chip:not(.on) .ic { color: var(--accent-ink); }
+/* cartão de compromisso: um toque de azul no fundo */
+.scard { background-image: linear-gradient(155deg, rgba(var(--accent-rgb), .16), rgba(var(--accent-rgb), 0) 58%); box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), .22), var(--lift); }
+/* aviso informativo */
+.card.tinted { background: linear-gradient(120deg, rgba(var(--accent-rgb), .2), rgba(var(--accent-rgb), .07)); box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), .3); }
+.card.tinted .ic { color: var(--accent-ink); }
+/* músicas: capa vazia azulada, tom/BPM em destaque e botão de tocar azul */
+.song .cover:not(:has(img)) { background: rgba(var(--accent-rgb), .16); color: var(--accent-ink); box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), .22); }
+.song .s .k { color: var(--accent-ink); font-weight: 600; }
+.song .playbtn:not(.dis) { background: var(--accent); color: #fff; box-shadow: 0 6px 14px -6px rgba(var(--accent-rgb), .8); }
+/* abas em bloco (Músicas / Artistas / Com VS): a ativa em azul */
+.tabsbar button { font-weight: 600; transition: background .15s, color .15s; }
+.tabsbar button.on { background: var(--accent); color: #fff; box-shadow: 0 4px 12px -4px rgba(var(--accent-rgb), .7); }
+/* busca: lupa azul */
+.search .ic, .searchbar .ic { color: var(--accent-ink); }
+:root[data-theme="light"] .card.tinted { background: linear-gradient(120deg, rgba(var(--accent-rgb), .16), rgba(var(--accent-rgb), .05)); }
