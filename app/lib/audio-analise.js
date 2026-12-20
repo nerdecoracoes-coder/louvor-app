@@ -26,6 +26,26 @@ function downsample(x, sr, target = 11025) {
   return { y, sr: sr / f };
 }
 
+
+// Refinamento: ajusta uma grade de batidas (trem de pulsos) ao trecho inteiro e escolhe o andamento que mais encaixa.
+// Com ~50 batidas no trecho, um erro de 1% já desalinha as últimas batidas, então a precisão fica bem melhor que a da autocorrelação.
+function refineBpm(env, rate, coarse) {
+  const n = env.length, sm = new Float64Array(n);
+  for (let i = 0; i < n; i++) { let a = 0, c = 0; for (let k = -2; k <= 2; k++) { const j = i + k; if (j >= 0 && j < n) { const w = 3 - Math.abs(k); a += env[j] * w; c += w; } } sm[i] = a / c; }
+  const at = (q) => { if (q < 0 || q >= n - 1) return 0; const i = Math.floor(q), f = q - i; return sm[i] * (1 - f) + sm[i + 1] * f; };
+  let best = coarse, bestScore = -Infinity;
+  for (let bpm = coarse * 0.95; bpm <= coarse * 1.05; bpm += 0.05) {
+    const p = rate * 60 / bpm;
+    for (let ph = 0; ph < p; ph += 0.5) {
+      let sc = 0, cnt = 0;
+      for (let q = ph; q < n - 1; q += p) { sc += at(q) + 0.4 * at(q + p / 2); cnt++; }
+      sc /= cnt || 1;
+      if (sc > bestScore) { bestScore = sc; best = bpm; }
+    }
+  }
+  return best;
+}
+
 export function estimateBpm(x, sr) {
   const { y, sr: s } = downsample(x, sr), N = 512, H = 128, w = hann(N), frames = Math.floor((y.length - N) / H);
   if (frames < 200) return null;
@@ -49,7 +69,8 @@ export function estimateBpm(x, sr) {
     cand.push([bpm, score]);
   }
   cand.sort((a, b) => b[1] - a[1]);
-  const best = cand[0][0], other = best * 2 <= 200 ? best * 2 : best / 2 >= 50 ? best / 2 : null;
+  const coarse = cand[0][0], best = refineBpm(e, rate, coarse);
+  const other = best * 2 <= 200 ? best * 2 : best / 2 >= 50 ? best / 2 : null;
   return { bpm: Math.round(best), alt: other ? Math.round(other) : null };
 }
 
