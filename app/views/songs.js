@@ -160,6 +160,7 @@ async function songForm(el, id) {
     <label class="field"><span>Link do YouTube (vídeo)</span><input name="youtube_url" type="url" value="${attr(typed.video)}" placeholder="https://youtube.com/..."></label>
     <label class="field"><span>Link da cifra</span><input name="chords_url" type="url" value="${attr(typed.cifra)}" placeholder="https://www.cifraclub.com.br/..."></label>
     <div class="row gap-s small mb" id="helpers"></div>
+    ${!drive ? `<p class="tiny muted" style="margin:-6px 0 12px">Sugestões de BPM e tom por <a href="https://getsongbpm.com" target="_blank" rel="noopener">GetSongBPM.com</a></p>` : ""}
     <div class="field"><span>Outros links</span><div id="links"></div><button type="button" class="btn ghost sm mt-s" id="addlink">${icon("plus")} Adicionar link</button></div>
     <button class="btn primary block" id="save">${id ? "Salvar" : "Cadastrar música"}</button>
   </form>`;
