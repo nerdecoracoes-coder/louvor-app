@@ -153,6 +153,7 @@ async function songForm(el, id) {
     <div class="three"><label class="field"><span>Tom</span><input name="song_key" maxlength="8" value="${attr(s?.song_key || "")}" placeholder="Ex.: B" ${drive ? "disabled" : ""}></label>
       <label class="field"><span>BPM</span><input name="bpm" type="number" min="20" max="400" step="0.01" value="${s?.bpm ?? ""}" ${drive ? "disabled" : ""}></label>
       <label class="field"><span>Duração</span><input name="duration" placeholder="4:35" value="${s?.duration_sec ? fDur(s.duration_sec) : ""}" ${drive ? "disabled" : ""}></label></div>
+    <div class="row gap-s small mb" id="bpmhelp" style="margin-top:-4px"></div>
     <label class="field"><span>Classificações</span><input name="classification" maxlength="120" value="${attr(s?.classification || "")}" placeholder="Ex.: Louvor"></label>
     <label class="field"><span>Observações gerais</span><textarea name="notes" maxlength="1000" placeholder="Ex.: Rafael tom D · Douglas tom B">${esc(s?.notes || "")}</textarea></label>
     <label class="field"><span>Link da letra</span><input name="letra" type="url" value="${attr(typed.letra)}" placeholder="https://www.letras.mus.br/..."></label>
@@ -174,7 +175,8 @@ async function songForm(el, id) {
     const altc = !drive && bpmAlt ? `<button type="button" class="chip" data-altbpm="${bpmAlt}">${icon("check")} Usar ${bpmAlt} BPM (o dobro ou a metade)</button>` : "";
     const nomsg = !drive && bpmMsg ? `<span class="tiny muted" style="width:100%">${esc(bpmMsg)}</span>` : "";
     const ask = !drive && t ? `<button type="button" class="chip" data-askbpm>${icon("search")} Buscar BPM e tom</button>` : "";
-    el.querySelector("#helpers").innerHTML = t ? nomsg + altc + sug + ask + `<a class="chip" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(t)}">${icon("youtube")} Procurar no YouTube</a>
+    const bh = el.querySelector("#bpmhelp"); if (bh) bh.innerHTML = nomsg + altc + sug;
+    el.querySelector("#helpers").innerHTML = t ? ask + `<a class="chip" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(t)}">${icon("youtube")} Procurar no YouTube</a>
       <a class="chip" target="_blank" rel="noopener" href="https://www.cifraclub.com.br/?q=${encodeURIComponent(t)}">${icon("search")} Procurar cifra</a>` : "";
   };
   let bpmSugs = [], bpmMsg = "", lastBpmTerm = "", bpmAlt = null, pickedPreview = "";
@@ -210,12 +212,15 @@ async function songForm(el, id) {
   form.audio.addEventListener("focus", () => { const k = form.title.value + "|" + form.artist.value; if (!form.audio.value && k !== askedAu) { askedAu = k; form.audio.blur(); pickSheet("audio", "Escolha a faixa (Deezer)", "audio"); } });
   const fillBpm = (x) => { form.bpm.value = x.bpm; if (x.key) form.song_key.value = x.key; };
   const askBpm = async (manual) => {
+    try { await askBpm0(manual); } catch (e) { bpmSugs = []; bpmMsg = "Não consegui buscar o BPM e o tom agora. Digite à mão."; drawHelpers(); console.warn("bpm", e); }
+  };
+  const askBpm0 = async (manual) => {
     if (drive || !form.title.value.trim()) return;
     const k = form.title.value + "|" + form.artist.value; if (!manual && (k === lastBpmTerm || form.bpm.value || form.song_key.value)) return; lastBpmTerm = k;
     bpmSugs = []; bpmMsg = "Buscando BPM e tom…"; drawHelpers();
     // 1) mesma música já cadastrada no repertório da igreja (rápido e confiável)
     const t = form.title.value.trim().replace(/[%,]/g, " ");
-    const own = (await sb.from("songs").select("title,artist,bpm,song_key").eq("org_id", state.org.id).ilike("title", t).not("bpm", "is", null).limit(1)).data?.[0];
+    const own = (await sb.from("songs").select("title,artist,bpm,song_key").eq("org_id", state.org.id).ilike("title", t).gt("bpm", 0).limit(1)).data?.[0];
     const list = own ? [{ title: own.title, artist: own.artist, bpm: own.bpm, key: own.song_key, own: true, match: true }] : [];
     if (!list.length) { const r = await lookup("bpm"); list.push(...(r.results || [])); }
     if (list[0]?.match && !form.bpm.value && !form.song_key.value) { fillBpm(list[0]); bpmSugs = []; bpmMsg = `BPM e tom preenchidos${list[0].own ? " do seu repertório" : " pelo " + list[0].source}. Confira se estão certos.`; drawHelpers(); return; }
