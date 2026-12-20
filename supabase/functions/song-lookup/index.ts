@@ -25,10 +25,22 @@ async function deezer(title: string, artist: string) {
   const q = artist ? `artist:"${artist}" track:"${title}"` : title;
   let j = await get(`https://api.deezer.com/search?limit=6&q=${encodeURIComponent(q)}`);
   if (!j.data?.length && artist) j = await get(`https://api.deezer.com/search?limit=6&q=${encodeURIComponent(`${title} ${artist}`)}`);
-  return (j.data || []).map((t: any) => ({ id: t.id, title: t.title, artist: t.artist?.name, album: t.album?.title, thumb: t.album?.cover_medium, cover: t.album?.cover_xl || t.album?.cover_big, duration_sec: t.duration || null, url: t.link }));
+  return (j.data || []).map((t: any) => ({ id: t.id, title: t.title, artist: t.artist?.name, album: t.album?.title, thumb: t.album?.cover_medium, cover: t.album?.cover_xl || t.album?.cover_big, duration_sec: t.duration || null, preview: t.preview || null, url: t.link }));
 }
 const norm = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
 const keyFmt = (k: unknown) => (k ? String(k).replace(/♯/g, "#").replace(/♭/g, "b") : null);
+const okPreview = (u: string) => { try { const h = new URL(u); return h.protocol === "https:" && (h.hostname.endsWith(".dzcdn.net") || h.hostname.endsWith(".deezer.com")); } catch { return false; } };
+async function preview(title: string, artist: string, given?: string) {
+  let url = given && okPreview(given) ? given : "";
+  if (!url) url = (await deezer(title, artist)).find((t: any) => t.preview && okPreview(t.preview))?.preview || "";
+  if (!url) return { results: [] };
+  const r = await fetch(url, { signal: AbortSignal.timeout(10000) });
+  if (!r.ok) throw new Error(`${r.status}`);
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  if (bytes.length > 3_000_000) throw new Error("trecho grande demais");
+  let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return { audio_b64: btoa(bin) };
+}
 async function bpm(title: string, artist: string) {
   const out: any[] = [];
   if (GSB) {
@@ -73,6 +85,7 @@ Deno.serve(async (req) => {
     if (body.kind === "youtube") return json(await youtube(`${title} ${artist}`.trim()));
     if (body.kind === "audio") return json({ results: await deezer(title, artist) });
     if (body.kind === "bpm") return json(await bpm(title, artist));
+    if (body.kind === "preview") return json(await preview(title, artist, clean(body.preview_url, 400)));
     return json({ error: "Tipo de busca desconhecido." }, 400);
   } catch (e) { return json({ error: "A busca não respondeu agora. Tente de novo.", detail: String((e as Error).message) }, 502); }
 });
