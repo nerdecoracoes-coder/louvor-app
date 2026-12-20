@@ -170,12 +170,13 @@ async function songForm(el, id) {
   };
   const drawHelpers = () => {
     const t = [form.title.value, form.artist.value].filter(Boolean).join(" ");
-    const sug = !drive && bpmSug ? `<button type="button" class="chip" data-usebpm>${icon("check")} Sugestão: ${bpmSug.bpm} BPM${bpmSug.key ? ` · tom ${esc(bpmSug.key)}` : ""} (${esc(bpmSug.source)}) — usar</button>` : "";
+    const sug = !drive && bpmSugs.length ? bpmSugs.map((x, i) => `<button type="button" class="chip" data-usebpm="${i}">${icon("check")} ${x.bpm} BPM${x.key ? ` · tom ${esc(x.key)}` : ""} — ${esc(x.title)}${x.artist ? ` (${esc(x.artist)})` : ""}${x.own ? " · seu repertório" : ""}</button>`).join("") : "";
+    const nomsg = !drive && bpmMsg ? `<span class="tiny muted" style="width:100%">${esc(bpmMsg)}</span>` : "";
     const ask = !drive && t ? `<button type="button" class="chip" data-askbpm>${icon("search")} Buscar BPM e tom</button>` : "";
-    el.querySelector("#helpers").innerHTML = t ? sug + ask + `<a class="chip" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(t)}">${icon("youtube")} Procurar no YouTube</a>
+    el.querySelector("#helpers").innerHTML = t ? nomsg + sug + ask + `<a class="chip" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(t)}">${icon("youtube")} Procurar no YouTube</a>
       <a class="chip" target="_blank" rel="noopener" href="https://www.cifraclub.com.br/?q=${encodeURIComponent(t)}">${icon("search")} Procurar cifra</a>` : "";
   };
-  let bpmSug = null, lastBpmTerm = "";
+  let bpmSugs = [], bpmMsg = "", lastBpmTerm = "";
   drawLinks(); drawHelpers();
   form.addEventListener("input", (e) => {
     if (e.target.dataset.ll) links[e.target.dataset.ll].label = e.target.value;
@@ -206,16 +207,24 @@ async function songForm(el, id) {
   let askedYt = "", askedAu = "";
   form.youtube_url.addEventListener("focus", () => { const k = form.title.value + "|" + form.artist.value; if (!form.youtube_url.value && k !== askedYt) { askedYt = k; form.youtube_url.blur(); pickSheet("youtube", "Escolha o vídeo no YouTube", "youtube_url"); } });
   form.audio.addEventListener("focus", () => { const k = form.title.value + "|" + form.artist.value; if (!form.audio.value && k !== askedAu) { askedAu = k; form.audio.blur(); pickSheet("audio", "Escolha a faixa (Deezer)", "audio"); } });
+  const fillBpm = (x) => { form.bpm.value = x.bpm; if (x.key) form.song_key.value = x.key; };
   const askBpm = async (manual) => {
     if (drive || !form.title.value.trim()) return;
     const k = form.title.value + "|" + form.artist.value; if (!manual && (k === lastBpmTerm || form.bpm.value || form.song_key.value)) return; lastBpmTerm = k;
-    const r = await lookup("bpm"), first = r.results?.[0];
-    if (!first) { if (manual) toast(r.disabled ? "A busca de BPM ainda não está ativada." : "Não achei o BPM dessa música. Digite à mão."); return; }
-    bpmSug = first; drawHelpers();
+    bpmSugs = []; bpmMsg = "Buscando BPM e tom…"; drawHelpers();
+    // 1) mesma música já cadastrada no repertório da igreja (rápido e confiável)
+    const t = form.title.value.trim().replace(/[%,]/g, " ");
+    const own = (await sb.from("songs").select("title,artist,bpm,song_key").eq("org_id", state.org.id).ilike("title", t).not("bpm", "is", null).limit(1)).data?.[0];
+    const list = own ? [{ title: own.title, artist: own.artist, bpm: own.bpm, key: own.song_key, own: true, match: true }] : [];
+    if (!list.length) { const r = await lookup("bpm"); list.push(...(r.results || [])); if (r.disabled && !list.length) { bpmMsg = manual ? "A busca de BPM ainda não está ativada." : ""; drawHelpers(); return; } }
+    if (!list.length) { bpmMsg = "Não achei o BPM e o tom dessa música. Digite à mão."; drawHelpers(); return; }
+    if (list[0].match && !form.bpm.value && !form.song_key.value) { fillBpm(list[0]); bpmSugs = []; bpmMsg = `BPM e tom preenchidos${list[0].own ? " do seu repertório" : " pelo " + list[0].source}. Confira se estão certos.`; }
+    else { bpmSugs = list; bpmMsg = "Não achei com esse artista. Toque se alguma opção for a sua:"; }
+    drawHelpers();
   };
   form.artist.addEventListener("change", () => askBpm(false));
-  on(el, "click", "[data-askbpm]", () => { bpmSug = null; askBpm(true); });
-  on(el, "click", "[data-usebpm]", () => { form.bpm.value = bpmSug.bpm; if (bpmSug.key) form.song_key.value = bpmSug.key; bpmSug = null; drawHelpers(); toast("BPM e tom preenchidos. Confira se estão certos."); });
+  on(el, "click", "[data-askbpm]", () => askBpm(true));
+  on(el, "click", "[data-usebpm]", (e, b) => { fillBpm(bpmSugs[Number(b.dataset.usebpm)]); bpmSugs = []; bpmMsg = "BPM e tom preenchidos. Confira se estão certos."; drawHelpers(); });
 
   // Busca por nome (música nova): lista com capa; ao escolher, preenche o formulário e a pessoa corrige o que precisar.
   let src = "deezer";
@@ -246,7 +255,7 @@ async function songForm(el, id) {
     if (x.duration_sec) form.duration.value = fDur(x.duration_sec);
     setCover(x.cover || x.thumb);
     el.querySelector("#qres").innerHTML = `<p class="small" style="color:var(--accent-ink)">${icon("check")} Preenchido. Confira os campos abaixo e corrija o que estiver errado.</p>`;
-    bpmSug = null; lastBpmTerm = ""; drawHelpers(); askBpm(false);
+    bpmSugs = []; bpmMsg = ""; lastBpmTerm = ""; form.bpm.value = ""; form.song_key.value = ""; drawHelpers(); askBpm(false);
     form.scrollIntoView({ behavior: "smooth", block: "start" });
   });
   el.querySelector("#find")?.addEventListener("click", async () => {

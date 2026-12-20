@@ -27,23 +27,37 @@ async function deezer(title: string, artist: string) {
   if (!j.data?.length && artist) j = await get(`https://api.deezer.com/search?limit=6&q=${encodeURIComponent(`${title} ${artist}`)}`);
   return (j.data || []).map((t: any) => ({ id: t.id, title: t.title, artist: t.artist?.name, album: t.album?.title, thumb: t.album?.cover_medium, cover: t.album?.cover_xl || t.album?.cover_big, duration_sec: t.duration || null, url: t.link }));
 }
+const norm = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+const keyFmt = (k: unknown) => (k ? String(k).replace(/♯/g, "#").replace(/♭/g, "b") : null);
 async function bpm(title: string, artist: string) {
   const out: any[] = [];
   if (GSB) {
+    const call = async (typ: string, look: string) => {
+      const j = await get(`https://api.getsong.co/search/?api_key=${GSB}&type=${typ}&lookup=${encodeURIComponent(look)}&limit=10`);
+      return Array.isArray(j.search) ? j.search : [];
+    };
     try {
-      const j = await get(`https://api.getsong.co/search/?api_key=${GSB}&type=both&lookup=${encodeURIComponent(`song:${title} artist:${artist}`.trim())}`);
-      for (const s of (Array.isArray(j.search) ? j.search : []).slice(0, 4)) if (Number(s.tempo) > 0) out.push({ source: "GetSongBPM", title: s.song_title || s.title, artist: s.artist?.name, bpm: Number(s.tempo), key: s.key_of || null });
+      // título sozinho acha mais (o catálogo tem poucas músicas gospel); depois confere o artista aqui
+      let list = await call("song", title);
+      if (!list.length && artist) list = await call("both", `song:${title} artist:${artist.split(" ")[0]}`);
+      const toks = norm(artist).split(" ").filter((t) => t.length > 2);
+      for (const it of list) {
+        if (!(Number(it.tempo) > 0)) continue;
+        const an = norm(it.artist?.name || "");
+        out.push({ source: "GetSongBPM", title: it.title, artist: it.artist?.name, bpm: Number(it.tempo), key: keyFmt(it.key_of), match: toks.length > 0 && toks.some((t) => an.includes(t)) });
+      }
+      out.sort((a, b) => Number(b.match) - Number(a.match));
     } catch { /* tenta o complemento */ }
   }
   if (!out.length) {
     try {
       for (const t of (await deezer(title, artist)).slice(0, 3)) {
         const d = await get(`https://api.deezer.com/track/${t.id}`);
-        if (Number(d.bpm) > 0) out.push({ source: "Deezer", title: t.title, artist: t.artist, bpm: Number(d.bpm), key: null });
+        if (Number(d.bpm) > 0) out.push({ source: "Deezer", title: t.title, artist: t.artist, bpm: Number(d.bpm), key: null, match: true });
       }
     } catch { /* sem sugestão */ }
   }
-  return { disabled: !GSB, results: out };
+  return { disabled: !GSB, results: out.slice(0, 4) };
 }
 
 Deno.serve(async (req) => {
