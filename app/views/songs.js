@@ -269,13 +269,36 @@ async function songForm(el, id) {
   on(el, "click", "[data-src]", (e, b) => { src = b.dataset.src; el.querySelectorAll("[data-src]").forEach((x) => x.classList.toggle("on", x === b)); if (el.querySelector("#q").value.trim()) runSearch(); });
   el.querySelector("#qgo")?.addEventListener("click", runSearch);
   el.querySelector("#q")?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); runSearch(); } });
-  on(el, "click", "[data-pick]", (e, b) => {
+  // texto sem acento, minúsculo e sem pontuação, para comparar títulos e nomes
+  const nz = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\(.*?\)|\[.*?\]/g, " ").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  const chanName = (c) => String(c || "").replace(/\s*[-–]\s*topic$/i, "").replace(/vevo$/i, "").replace(/\s*(oficial|official|music|musica|música|tv)\s*$/i, "").trim();
+  // YouTube não informa álbum nem sempre o cantor: confere no Deezer e completa só o que estiver vazio (e só se for a mesma música)
+  const enrichFromDeezer = async (title, artistHint, durSec) => {
+    try {
+      const r = await sb.functions.invoke("song-lookup", { kind: "audio", q: [title, artistHint].filter(Boolean).join(" ") });
+      const list = r.data?.results || []; const tn = nz(title), an = nz(artistHint);
+      const hit = list.find((c) => {
+        const ct = nz(c.title); if (!ct || !tn || !(ct === tn || ct.includes(tn) || tn.includes(ct))) return false;
+        const ca = nz(c.artist), artistOk = !!an && !!ca && (ca.includes(an) || an.includes(ca) || an.split(" ").some((w) => w.length > 3 && ca.includes(w)));
+        const durOk = !!durSec && !!c.duration_sec && Math.abs(c.duration_sec - durSec) <= 8;
+        return artistOk || durOk;
+      });
+      return hit || null;
+    } catch { return null; }
+  };
+  on(el, "click", "[data-pick]", async (e, b) => {
     const x = found[Number(b.dataset.pick)]; if (!x) return;
-    if (src === "youtube") { pickedPreview = ""; const t = ytSplit(x.title); form.title.value = t.title || x.title; if (t.artist) form.artist.value = t.artist; form.youtube_url.value = x.url; }
+    let extra = null;
+    if (src === "youtube") {
+      pickedPreview = ""; const t = ytSplit(x.title); form.title.value = t.title || x.title; form.artist.value = t.artist || chanName(x.channel); form.youtube_url.value = x.url;
+      el.querySelector("#qres").innerHTML = `<p class="small muted">${icon("refresh")} Completando cantor e álbum…</p>`;
+      extra = await enrichFromDeezer(form.title.value, form.artist.value, x.duration_sec);
+      if (extra) { if (extra.artist) form.artist.value = extra.artist; if (extra.album) form.album.value = extra.album; pickedPreview = extra.preview || ""; }
+    }
     else { pickedPreview = x.preview || ""; form.title.value = x.title; form.artist.value = x.artist || ""; if (x.album) form.album.value = x.album; if (x.url) form.audio.value = x.url; }
     if (x.duration_sec) form.duration.value = fDur(x.duration_sec);
-    setCover(x.cover || x.thumb);
-    el.querySelector("#qres").innerHTML = `<p class="small" style="color:var(--accent-ink)">${icon("check")} Preenchido. Confira os campos abaixo e corrija o que estiver errado.</p>`;
+    setCover((extra && extra.cover) || x.cover || x.thumb);
+    el.querySelector("#qres").innerHTML = `<p class="small" style="color:var(--accent-ink)">${icon("check")} Preenchido${src === "youtube" && !extra ? " (cantor pelo canal; álbum não encontrado)" : ""}. Confira os campos abaixo e corrija o que estiver errado.</p>`;
     bpmSugs = []; bpmAlt = null; bpmMsg = ""; lastBpmTerm = ""; form.bpm.value = ""; form.song_key.value = ""; drawHelpers(); askBpm(false);
     form.scrollIntoView({ behavior: "smooth", block: "start" });
   });
@@ -288,7 +311,7 @@ async function songForm(el, id) {
       <span class="grow"><span class="t">${esc(r.trackName)}</span><span class="s">${esc(r.artistName)} · ${fDur((r.trackTimeMillis || 0) / 1000)}</span></span></button>`).join("") || `<div class="li muted">Nada encontrado.</div>`}</div>`;
     on(sh.el, "click", "[data-r]", (e, b) => {
       const r = res[Number(b.dataset.r)];
-      form.title.value = r.trackName; form.artist.value = r.artistName;
+      form.title.value = r.trackName; form.artist.value = r.artistName; if (r.collectionName && !form.album.value) form.album.value = r.collectionName;
       if (r.trackTimeMillis) form.duration.value = fDur(r.trackTimeMillis / 1000);
       cover = r.artworkUrl100?.replace("100x100", "600x600") || cover;
       if (cover) el.querySelector("#cv").innerHTML = `<img src="${attr(cover)}" alt="">`;
