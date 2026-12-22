@@ -42,7 +42,8 @@ async function recalcAfter(list, idx) {
   }
   for (const r of await Promise.all(ups)) if (r.error) throw r.error;
 }
-async function roteiroSheet(ev, after, editing = false) {
+async function roteiroSheet(ev, after) {
+  const editing = true;   // tocar num item abre a edição dele
   if (!ev) return;
   const r = await sb.from("church_event_cues").select("*").eq("event_id", ev.id).order("position");
   if (r.error) return toast(errMsg(r.error), "err");
@@ -51,14 +52,10 @@ async function roteiroSheet(ev, after, editing = false) {
   const line = (c) => `<${editing ? "button" : "div"} class="rtl-i"${editing ? ` data-cue="${c.id}"` : ""}><span class="rtl-t"><b>${hm(c.at_time) || "–"}</b>${c.duration_min && c.at_time ? `<small>até ${endOf(c)}</small>` : ""}</span>
     <span class="rtl-b"><span class="rtl-n">${esc(c.title)}</span>${c.duration_min || c.responsible ? `<span class="rtl-s">${[c.duration_min ? `${c.duration_min} min` : "", c.responsible ? esc(c.responsible) : ""].filter(Boolean).join(" · ")}</span>` : ""}${c.notes ? `<span class="rtl-o">${esc(c.notes)}</span>` : ""}</span>${editing ? icon("chevronRight", "chev") : ""}</${editing ? "button" : "div"}>`;
   const s = sheet(`<h3>Roteiro · ${esc(ev.title)}</h3><p class="small muted" style="margin-top:-6px">${esc(cap(fDateLong(ev.starts_at)))} às ${fTime(ev.starts_at)}. Só você, como diretor deste culto, vê e edita este roteiro por enquanto.</p>
-    ${cues.length ? `${editing ? `<p class="small muted">Toque num item para editar ou excluir.</p>` : ""}<div class="rtl">${cues.map(line).join("")}</div>` : `<p class="muted">Nenhum item ainda. Toque em Novo item para começar.</p>`}
-    ${editing ? `<button class="btn primary block mt" id="cdone">${icon("check")} Concluir edição</button>`
-      : `<button class="btn primary block mt" id="cadd">${icon("plus")} Novo item</button>${cues.length ? `<button class="btn ghost block mt" id="cedit">${icon("edit")} Editar roteiro</button>` : ""}`}`);
-  const next = (ed) => { s.close(); roteiroSheet(ev, after, ed); };
+    ${cues.length ? `<p class="small muted">Toque num item para editar ou excluir.</p><div class="rtl">${cues.map(line).join("")}</div>` : `<p class="muted">Nenhum item ainda. Toque em Novo item para começar.</p>`}
+    <button class="btn primary block mt" id="cadd">${icon("plus")} Novo item</button>`);
   s.el.querySelector("#cadd")?.addEventListener("click", () => { s.close(); cueForm(ev, null, cues, () => roteiroSheet(ev, after), after); });
-  s.el.querySelector("#cedit")?.addEventListener("click", () => next(true));
-  s.el.querySelector("#cdone")?.addEventListener("click", () => next(false));
-  on(s.el, "click", "[data-cue]", (e, b) => { s.close(); cueForm(ev, cues.find((c) => c.id === b.dataset.cue), cues, () => roteiroSheet(ev, after, true), after); });
+  on(s.el, "click", "[data-cue]", (e, b) => { s.close(); cueForm(ev, cues.find((c) => c.id === b.dataset.cue), cues, () => roteiroSheet(ev, after), after); });
 }
 function cueForm(ev, c, cues, back, after) {
   const s = sheet(`<h3>${c ? "Editar item" : "Novo item do roteiro"}</h3><form id="cf">
@@ -104,7 +101,7 @@ const eventCard = (e, ppl, withCues) => {
   const card = open ? `<button class="evcard${e.image_url ? " hasart" : ""}" data-ev="${e.id}">${body}</button>` : `<div class="evcard${e.image_url ? " hasart" : ""}">${body}</div>`;
   // O botão do roteiro aparece só para o diretor escolhido para este culto
   const mine = e.director_id && e.director_id === state.user?.id;
-  return mine ? `<div class="evwrap">${card}<button class="btn primary block" data-roteiro="${e.id}">${icon("list")} ${withCues?.has(e.id) ? "Editar roteiro" : "Criar roteiro"}</button></div>` : card;
+  return mine ? `<div class="evwrap">${card}<button class="btn primary block" data-roteiro="${e.id}">${icon("list")} ${withCues?.has(e.id) ? "Ver roteiro" : "Criar roteiro"}</button></div>` : card;
 };
 export const EVENT_KINDS = { culto: "Culto", reuniao: "Reunião", cafe: "Café / confraternização", ensaio: "Ensaio", conferencia: "Conferência", outro: "Outro" };
 // Campos de cada tipo de evento (por enquanto só mostrar/esconder). Culto: todos. Os outros tipos entram aos poucos.
