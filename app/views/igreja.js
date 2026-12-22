@@ -31,8 +31,8 @@ const eventRow = (e) => `<button class="li evt" data-ev="${e.id}"><span class="e
 
 export const EVENT_KINDS = { culto: "Culto", reuniao: "Reunião", cafe: "Café / confraternização", ensaio: "Ensaio", conferencia: "Conferência", outro: "Outro" };
 // Campos de cada tipo de evento (por enquanto só mostrar/esconder). Culto: todos. Os outros tipos entram aos poucos.
-const KIND_FIELDS = { culto: { teams: true } };
-const kindFields = (k) => ({ teams: true, ...(KIND_FIELDS[k] || {}) });
+const KIND_FIELDS = { culto: { teams: true, director: true } };
+const kindFields = (k) => ({ teams: true, director: false, ...(KIND_FIELDS[k] || {}) });
 const kindLabel = (k) => EVENT_KINDS[k] || "";
 
 // ministérios de serviço (a tabela é nova: sem a atualização do banco a lista vem vazia)
@@ -45,6 +45,7 @@ async function openEvent(e, ppl, again) {
   const s = sheet(`<h3>${esc(e.title)}</h3>
     ${e.kind ? `<p><span class="tag soft">${esc(kindLabel(e.kind))}</span></p>` : ""}
     <p class="row gap-s muted">${icon("calendar")}${esc(fDateLong(e.starts_at))} às ${fTime(e.starts_at)}${e.ends_at ? ` até ${fTime(e.ends_at)}` : ""}</p>
+    ${e.director_id && ppl.get(e.director_id) ? `<p class="row gap-s muted">${icon("user")}Diretor do culto: ${esc(ppl.get(e.director_id).display_name)}</p>` : ""}
     ${e.location ? `<p class="row gap-s muted">${icon("pin")}${esc(e.location)}</p>` : ""}
     ${e.description ? `<p>${esc(e.description)}</p>` : ""}
     ${serv.length ? `<p class="small muted mt">Ministérios de serviço</p><div class="chips" style="flex-wrap:wrap">${serv.map((x) => `<span class="chip">${esc(x.teams?.name || "")}</span>`).join("")}</div>` : ""}
@@ -63,11 +64,15 @@ async function openEvent(e, ppl, again) {
 async function eventForm(again, ev = null, picked = [], day = null) {
   const teams = await sb.from("teams").select("id,name").eq("org_id", state.org.id).order("name").then((r) => (r.error ? [] : r.data || []));
   const sel = new Set(picked);
+  const dirIds = await sb.from("org_members").select("user_id").eq("org_id", state.org.id).eq("worship_director", true).then((r) => (r.error ? [] : (r.data || []).map((m) => m.user_id)));
+  const pp = dirIds.length || ev?.director_id ? await people() : new Map();
+  const dirOpts = [...new Set([...dirIds, ...(ev?.director_id ? [ev.director_id] : [])])].map((id) => pp.get(id)).filter(Boolean).sort((a, b) => a.display_name.localeCompare(b.display_name));
   const rep = newRepeat(), repBox = () => s.el.querySelector("#repbox"), curDate = () => s.el.querySelector("[name=date]").value || ymd(new Date());
   const s = sheet(`<h3>${ev ? "Editar evento" : "Novo evento da igreja"}</h3><form id="ef">
     <label class="field"><span>Tipo *</span><select name="kind" required><option value="">Escolha…</option>${Object.entries(EVENT_KINDS).map(([k, v]) => `<option value="${k}" ${ev?.kind === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
     <div id="efrest" ${ev ? "" : "hidden"}>
     <label class="field"><span>Nome *</span><input name="title" required maxlength="120" placeholder="Ex.: Culto dos jovens" value="${attr(ev?.title || "")}"></label>
+    <div id="efdir"><label class="field"><span>Diretor do culto</span><select name="director"><option value="">${dirOpts.length ? "Escolha…" : "Nenhum diretor definido pelo administrador"}</option>${dirOpts.map((p) => `<option value="${p.id}" ${ev?.director_id === p.id ? "selected" : ""}>${esc(p.display_name)}</option>`).join("")}</select></label></div>
     <div class="dt3"><fieldset class="of"><legend>Data *</legend><input type="date" name="date" required value="${ev ? ymd(ev.starts_at) : day || ymd(new Date())}"></fieldset>
       <fieldset class="of"><legend>Início *</legend><input type="time" name="start" required value="${ev ? fTime(ev.starts_at) : "19:00"}"></fieldset>
       <fieldset class="of"><legend>Fim</legend><input type="time" name="end" value="${ev?.ends_at ? fTime(ev.ends_at) : ""}"></fieldset></div>
@@ -77,7 +82,7 @@ async function eventForm(again, ev = null, picked = [], day = null) {
     <div id="efteams">${teams.length ? `<div class="field"><span>Ministérios de serviço</span><p class="small muted">Os líderes dos ministérios marcados recebem o aviso para criar a escala deste evento, e são lembrados todos os dias na última semana até criarem.</p>
       <div class="list">${teams.map((t) => `<label class="li"><input type="checkbox" data-team="${t.id}" ${sel.has(t.id) ? "checked" : ""}><span class="grow"><span class="t">${esc(t.name)}</span></span></label>`).join("")}</div></div>` : ""}</div>
     <button class="btn primary block" id="esave">${ev ? "Salvar alterações" : "Salvar evento"}</button></div></form>`);
-  const applyKind = () => { const k = s.el.querySelector("[name=kind]").value; s.el.querySelector("#efrest").hidden = !k && !ev; s.el.querySelector("#efteams").hidden = !kindFields(k).teams; };
+  const applyKind = () => { const k = s.el.querySelector("[name=kind]").value; s.el.querySelector("#efrest").hidden = !k && !ev; s.el.querySelector("#efteams").hidden = !kindFields(k).teams; s.el.querySelector("#efdir").hidden = !kindFields(k).director; };
   applyKind();
   const redraw = () => { const d = curDate(); repBox().innerHTML = repeatFields(rep, d, "eventos", ev ? "A primeira é este evento; os demais são cópias dele" : "Todos com o mesmo nome, horário e local"); };
   s.el.querySelector("#ef").addEventListener("change", (e3) => {
@@ -95,7 +100,7 @@ async function eventForm(again, ev = null, picked = [], day = null) {
       const add = [...now].filter((t) => !sel.has(t)), del = [...sel].filter((t) => !now.has(t));
       for (const [di, date] of dates.entries()) {
         const st = fromLocal(date, f.start), en = f.end ? fromLocal(date, f.end) : null;
-        const row = { title: f.title.trim(), kind: f.kind || null, description: f.description.trim() || null, location: f.location.trim() || null,
+        const row = { title: f.title.trim(), kind: f.kind || null, director_id: kindFields(f.kind).director && f.director ? f.director : null, description: f.description.trim() || null, location: f.location.trim() || null,
           starts_at: st, ends_at: en && en > st ? en : null };
         let id = ev && di === 0 ? ev.id : null;
         if (id) await must(sb.from("church_events").update(row).eq("id", id));
@@ -223,7 +228,7 @@ export async function churchHome(el, alive) {
   ${birthdaySection([...ppl.values()])}
   ${canEditAgenda() || isAdmin() ? `<div class="sec"><h2>Ações da igreja</h2></div><div class="chips" style="flex-wrap:wrap">
     ${canEditAgenda() ? `<button class="chip" id="newev2">${icon("calendar")} Novo evento</button><a class="chip" href="#/avisos/novo">${icon("megaphone")} Novo aviso</a>` : ""}
-    ${isAdmin() ? `<a class="chip" href="#/times/novo">${icon("users")} Novo time</a><a class="chip" href="#/convidar-membro">${icon("org")} Convidar membro da igreja</a><button class="chip" id="edcoord">${icon("calendar")} Coordenadores da agenda</button>` : ""}</div>` : ""}`;
+    ${isAdmin() ? `<a class="chip" href="#/times/novo">${icon("users")} Novo time</a><a class="chip" href="#/convidar-membro">${icon("org")} Convidar membro da igreja</a><button class="chip" id="edcoord">${icon("calendar")} Coordenadores da agenda</button><button class="chip" id="eddir">${icon("user")} Diretores de culto</button>` : ""}</div>` : ""}`;
   const again = () => churchHome(el, alive);
   // "Para você": cards escolhidos pelo servidor (só com conteúdo real, público e destino funcionais); se a atualização do banco faltar, a seção some
   sb.rpc("home_discover", { p_org: state.org.id }).then((r) => {
@@ -240,15 +245,17 @@ export async function churchHome(el, alive) {
   el.querySelector("#addlead")?.addEventListener("click", () => pickLeaderSheet(ppl, leaders, again));
   on(el, "click", "[data-lead]", (e, b) => leaderSheet(ppl, leaders, ppl.get(b.dataset.lead), again));
   el.querySelector("#edcoord")?.addEventListener("click", () => coordinatorsSheet(ppl, again));
+  el.querySelector("#eddir")?.addEventListener("click", () => coordinatorsSheet(ppl, again, "worship_director"));
 }
 
 // O administrador escolhe quem coordena a agenda (quantas pessoas quiser).
-async function coordinatorsSheet(ppl, again) {
-  const r = await sb.from("org_members").select("user_id,agenda_coordinator").eq("org_id", state.org.id);
-  if (r.error) return toast("Aplique a atualização do banco (coordenador de agenda) para usar esta opção.", "err");
-  const on0 = new Set((r.data || []).filter((m) => m.agenda_coordinator).map((m) => m.user_id));
+async function coordinatorsSheet(ppl, again, col = "agenda_coordinator") {
+  const dir = col === "worship_director";
+  const r = await sb.from("org_members").select("user_id," + col).eq("org_id", state.org.id);
+  if (r.error) return toast("Aplique a atualização do banco para usar esta opção.", "err");
+  const on0 = new Set((r.data || []).filter((m) => m[col]).map((m) => m.user_id));
   const all = [...ppl.values()].sort((a, b) => a.display_name.localeCompare(b.display_name));
-  const s = sheet(`<h3>Coordenadores de agenda</h3><p class="small muted">Quem for marcado monta a agenda da igreja e publica os avisos gerais: cria, edita e apaga eventos. Não mexe em escalas, times nem membros. Pode ser alguém só da igreja ou de qualquer time, e pode haver mais de um.</p>
+  const s = sheet(`${dir ? `<h3>Diretores de culto</h3><p class="small muted">Quem for marcado aparece na lista de diretores ao criar um evento do tipo Culto. Pode haver mais de um.</p>` : `<h3>Coordenadores de agenda</h3><p class="small muted">Quem for marcado monta a agenda da igreja e publica os avisos gerais: cria, edita e apaga eventos. Não mexe em escalas, times nem membros. Pode ser alguém só da igreja ou de qualquer time, e pode haver mais de um.</p>`}
     <div class="list">${all.map((p) => `<label class="li"><input type="checkbox" data-co="${p.id}" ${on0.has(p.id) ? "checked" : ""}>${avatar(p, 36, false)}<span class="grow" style="min-width:0"><span class="t ellipsis">${esc(p.display_name)}</span></span></label>`).join("")}</div>
     <button class="btn primary block mt" id="csave">Salvar</button>`);
   s.el.querySelector("#csave").onclick = async (ev) => {
@@ -256,9 +263,9 @@ async function coordinatorsSheet(ppl, again) {
     try {
       for (const c of s.el.querySelectorAll("[data-co]")) {
         if (c.checked === on0.has(c.dataset.co)) continue;
-        await must(sb.from("org_members").update({ agenda_coordinator: c.checked }).eq("org_id", state.org.id).eq("user_id", c.dataset.co));
+        await must(sb.from("org_members").update({ [col]: c.checked }).eq("org_id", state.org.id).eq("user_id", c.dataset.co));
       }
-      s.close(); toast("Coordenadores salvos"); again();
+      s.close(); toast(dir ? "Diretores salvos" : "Coordenadores salvos"); again();
     } catch (err) { toast(errMsg(err), "err"); busy(ev.currentTarget, false); }
   };
 }
