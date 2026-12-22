@@ -191,6 +191,13 @@ function openMenu() {
     const entry = ([ic, l, h]) => h.startsWith("act:") ? `<button data-menuact="${h.slice(4)}">${icon(ic)}<span>${l}</span></button>` : `<a href="${h}">${icon(ic)}<span>${l}</span></a>`;
     // sem repetição: o que já está na barra de baixo ou nos atalhos do Início não aparece de novo aqui
     const seen = new Set([...navItems().map((x) => x[3]), ...(t ? teamShortcuts(t) : churchShortcuts()).map((x) => x[2]), ...alsoOnScreen(t)]);
+    // Administrador na visão da igreja: só o que interessa a quem administra (agenda, times e SOMOS Chamados já estão no Início)
+    const adminView = !t && isAdmin();
+    const admin = [["calendar", "Coordenadores da agenda", "act:coord"], ["user", "Diretores de culto", "act:dir"], ["org", "Convidar membro da igreja", "#/convidar-membro"], ["users", "Novo time", "#/times/novo"]];
+    const igrejaAdm = igreja.filter(([, , h]) => !["#/agenda", "#/times"].includes(h));
+    if (adminView) return [["Igreja", igrejaAdm], ["Administração", admin]]
+      .map(([h, list]) => [h, list.filter(([, , href]) => !seen.has(href))]).filter((g) => g[1].length)
+      .map(([h, list]) => `${h ? `<p class="dgroup">${h}</p>` : ""}${list.map(entry).join("")}`).join("");
     return [[null, top], ["Igreja", igreja], ["Minha caminhada", caminhada], ["Serviço", servico]]
       .map(([h, list]) => [h, list.filter(([, , href]) => !seen.has(href))]).filter((g) => g[1].length)
       .map(([h, list]) => `${h ? `<p class="dgroup">${h}</p>` : ""}${list.map(entry).join("")}`).join("");
@@ -208,6 +215,7 @@ function openMenu() {
   wrap.addEventListener("click", async (e) => {
     const act = e.target.closest("[data-menuact]")?.dataset.menuact;
     if (act === "vercomo") { close(); return openVerComo(); }
+    if (act === "coord" || act === "dir") { close(); return igreja.openAdminRole(act === "dir" ? "worship_director" : "agenda_coordinator"); }
     if (act === "switch") { close(); return spaceSwitcher(); }
     if (act === "theme") { const nt = getTheme() === "light" ? "dark" : "light"; setTheme(nt); const b = e.target.closest("[data-menuact]"); b.innerHTML = `${icon(nt === "light" ? "moon" : "sun")}<span>${nt === "light" ? "Tema escuro" : "Tema claro"}</span>`; return; }
     if (act === "logout") {

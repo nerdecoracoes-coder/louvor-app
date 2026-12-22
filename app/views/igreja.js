@@ -248,6 +248,9 @@ export async function churchHome(el, alive) {
   el.querySelector("#eddir")?.addEventListener("click", () => coordinatorsSheet(ppl, again, "worship_director"));
 }
 
+// Abre a lista de pessoas para o administrador marcar (chamado pelo menu lateral)
+export async function openAdminRole(col) { if (!isAdmin()) return; await coordinatorsSheet(await people(), () => { if (location.hash === "#/" || location.hash === "" || location.hash === "#") document.dispatchEvent(new Event("session-reload")); }, col); }
+
 // O administrador escolhe quem coordena a agenda (quantas pessoas quiser).
 async function coordinatorsSheet(ppl, again, col = "agenda_coordinator") {
   const dir = col === "worship_director";
