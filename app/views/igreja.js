@@ -1,7 +1,7 @@
 // Página da igreja: avisos gerais, agenda da igreja, liderança, ministérios e aniversariantes.
 // Nada aqui vem das escalas dos times; cada time tem o seu próprio início.
 import { temaBanner } from "../lib/tema-anual.js";
-import { quickRow, hasRepertoire, sb, state, must, esc, attr, icon, avatar, fDateLong, fMonthYear, cap, fDay, fMon, fTime, fDate, people, personName, myName, isStaff, isAdmin, canEditAgenda, canManageTeam, sheet, toast, errMsg, busy, on, go, empty, spinner,
+import { pickFile, uploadPublic, quickRow, hasRepertoire, sb, state, must, esc, attr, icon, avatar, fDateLong, fMonthYear, cap, fDay, fMon, fTime, fDate, people, personName, myName, isStaff, isAdmin, canEditAgenda, canManageTeam, sheet, toast, errMsg, busy, on, go, empty, spinner,
   confirmDialog, fromLocal, ymd, teamBadge, teamTypeLabel, invalidatePeople } from "../core.js";
 import { noticeCard, openNotice, birthdaySection } from "./home.js";
 import { menuShow } from "../core.js";
@@ -31,14 +31,14 @@ const titles = async () => {
 const canOpenEvent = () => canEditAgenda() || state.leaderOf.size > 0;
 const eventCard = (e, ppl) => {
   const open = canOpenEvent(), dir = e.director_id ? ppl.get(e.director_id)?.display_name : "";
-  const body = `<span class="evbar"></span><span class="evmain">
+  const body = `${e.image_url ? `<span class="evart"><img src="${attr(e.image_url)}" alt="" loading="lazy"></span>` : ""}<span class="evbar"></span><span class="evmain">
     ${e.kind ? `<span class="evkind">${esc(kindLabel(e.kind))}</span>` : ""}
     <span class="evtitle">${esc(e.title)}</span>
     <span class="evmeta">${icon("clock")}${fTime(e.starts_at)}${e.ends_at ? ` – ${fTime(e.ends_at)}` : ""}</span>
     ${e.location ? `<span class="evmeta">${icon("pin")}${esc(e.location)}</span>` : ""}
     ${dir ? `<span class="evmeta">${icon("user")}Diretor: ${esc(dir)}</span>` : ""}
     ${e.description ? `<span class="evdesc">${esc(e.description)}</span>` : ""}</span>${open ? icon("chevronRight", "chev") : ""}`;
-  return open ? `<button class="evcard" data-ev="${e.id}">${body}</button>` : `<div class="evcard">${body}</div>`;
+  return open ? `<button class="evcard${e.image_url ? " hasart" : ""}" data-ev="${e.id}">${body}</button>` : `<div class="evcard${e.image_url ? " hasart" : ""}">${body}</div>`;
 };
 export const EVENT_KINDS = { culto: "Culto", reuniao: "Reunião", cafe: "Café / confraternização", ensaio: "Ensaio", conferencia: "Conferência", outro: "Outro" };
 // Campos de cada tipo de evento (por enquanto só mostrar/esconder). Culto: todos. Os outros tipos entram aos poucos.
@@ -75,6 +75,7 @@ async function openEvent(e, ppl, again) {
 async function eventForm(again, ev = null, picked = [], day = null) {
   const teams = await sb.from("teams").select("id,name").eq("org_id", state.org.id).order("name").then((r) => (r.error ? [] : r.data || []));
   const sel = new Set(picked);
+  let art = ev?.image_url || null;
   const dirIds = await sb.from("org_members").select("user_id").eq("org_id", state.org.id).eq("worship_director", true).then((r) => (r.error ? [] : (r.data || []).map((m) => m.user_id)));
   const pp = dirIds.length || ev?.director_id ? await people() : new Map();
   const dirOpts = [...new Set([...dirIds, ...(ev?.director_id ? [ev.director_id] : [])])].map((id) => pp.get(id)).filter(Boolean).sort((a, b) => a.display_name.localeCompare(b.display_name));
@@ -83,6 +84,9 @@ async function eventForm(again, ev = null, picked = [], day = null) {
     <label class="field"><span>Tipo *</span><select name="kind" required><option value="">Escolha…</option>${Object.entries(EVENT_KINDS).map(([k, v]) => `<option value="${k}" ${ev?.kind === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
     <div id="efrest" ${ev ? "" : "hidden"}>
     <label class="field"><span>Nome *</span><input name="title" required maxlength="120" placeholder="Ex.: Culto dos jovens" value="${attr(ev?.title || "")}"></label>
+    <div class="field" id="efart"><span>Arte do evento</span>
+      <div class="row gap-s" style="align-items:center"><img id="efartimg" alt="" ${art ? `src="${attr(art)}"` : "hidden"} style="width:96px;height:54px;object-fit:cover;border-radius:10px"><button type="button" class="btn ghost sm" id="efartpick">${icon("image")} <span id="efartlbl">${art ? "Trocar imagem" : "Escolher imagem"}</span></button><button type="button" class="btn ghost sm" id="efartdel" ${art ? "" : "hidden"}>Remover</button></div>
+      <p class="small muted">Arte ou logotipo com o nome do evento. Aparece no cartão da agenda.</p></div>
     <div id="efdir"><label class="field"><span>Diretor do culto</span><select name="director"><option value="">${dirOpts.length ? "Escolha…" : "Nenhum diretor definido pelo administrador"}</option>${dirOpts.map((p) => `<option value="${p.id}" ${ev?.director_id === p.id ? "selected" : ""}>${esc(p.display_name)}</option>`).join("")}</select></label></div>
     <div class="dt3"><fieldset class="of"><legend>Data *</legend><input type="date" name="date" required value="${ev ? ymd(ev.starts_at) : day || ymd(new Date())}"></fieldset>
       <fieldset class="of"><legend>Início *</legend><input type="time" name="start" required value="${ev ? fTime(ev.starts_at) : "19:00"}"></fieldset>
@@ -95,6 +99,9 @@ async function eventForm(again, ev = null, picked = [], day = null) {
     <button class="btn primary block" id="esave">${ev ? "Salvar alterações" : "Salvar evento"}</button></div></form>`);
   const applyKind = () => { const k = s.el.querySelector("[name=kind]").value; s.el.querySelector("#efrest").hidden = !k && !ev; s.el.querySelector("#efteams").hidden = !kindFields(k).teams; s.el.querySelector("#efdir").hidden = !kindFields(k).director; };
   applyKind();
+  const q = (x) => s.el.querySelector(x), showArt = () => { q("#efartimg").hidden = !art; if (art) q("#efartimg").src = art; q("#efartlbl").textContent = art ? "Trocar imagem" : "Escolher imagem"; q("#efartdel").hidden = !art; };
+  q("#efartpick").onclick = async () => { const f = await pickFile("image/*"); if (!f) return; const b = q("#efartpick"); busy(b); try { art = await uploadPublic(`announcements/${state.org.id}/eventos`, f); showArt(); } catch (err) { toast(errMsg(err), "err"); } busy(b, false); };
+  q("#efartdel").onclick = () => { art = null; showArt(); };
   const redraw = () => { const d = curDate(); repBox().innerHTML = repeatFields(rep, d, "eventos", ev ? "A primeira é este evento; os demais são cópias dele" : "Todos com o mesmo nome, horário e local"); };
   s.el.querySelector("#ef").addEventListener("change", (e3) => {
     if (e3.target.name === "kind") { applyKind(); return; }
@@ -111,7 +118,7 @@ async function eventForm(again, ev = null, picked = [], day = null) {
       const add = [...now].filter((t) => !sel.has(t)), del = [...sel].filter((t) => !now.has(t));
       for (const [di, date] of dates.entries()) {
         const st = fromLocal(date, f.start), en = f.end ? fromLocal(date, f.end) : null;
-        const row = { title: f.title.trim(), kind: f.kind || null, director_id: kindFields(f.kind).director && f.director ? f.director : null, description: f.description.trim() || null, location: f.location.trim() || null,
+        const row = { title: f.title.trim(), kind: f.kind || null, image_url: art, director_id: kindFields(f.kind).director && f.director ? f.director : null, description: f.description.trim() || null, location: f.location.trim() || null,
           starts_at: st, ends_at: en && en > st ? en : null };
         let id = ev && di === 0 ? ev.id : null;
         if (id) await must(sb.from("church_events").update(row).eq("id", id));

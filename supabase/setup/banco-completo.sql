@@ -17081,3 +17081,7 @@ select exists (select 1 from information_schema.columns where table_name = 'ligh
 -- Só acrescenta colunas (nada existente é alterado ou apagado).
 alter table public.org_members add column if not exists worship_director boolean not null default false;
 alter table public.church_events add column if not exists director_id uuid references auth.users(id) on delete set null;
+
+-- >>> supabase/migrations/20261226000002_arte_evento.sql
+-- Arte (imagem/logotipo) do evento da agenda. Só acrescenta uma coluna; eventos existentes ficam sem arte.
+alter table public.church_events add column if not exists image_url text check (image_url is null or length(image_url) <= 600);

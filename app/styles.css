@@ -1898,3 +1898,8 @@ button.evcard:active { transform: scale(.985); }
 .evcard .evmeta svg { width: 16px; height: 16px; flex: none; color: var(--accent-ink); }
 .evcard .evdesc { font-size: 14px; color: var(--muted); line-height: 1.45; margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .evcard .chev { color: var(--dim); flex: none; }
+
+/* Arte do evento no cartão da agenda: imagem em cima, ocupando a largura toda */
+.evcard.hasart { flex-wrap: wrap; row-gap: 14px; padding-top: 0; }
+.evcard .evart { flex: 0 0 calc(100% + 16px); margin-right: -16px; display: block; }
+.evcard .evart img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; background: rgba(var(--w), .06); }
