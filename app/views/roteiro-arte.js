@@ -96,9 +96,14 @@ export async function renderArt({ ev, cues, src }) {
     if (y + rowH > bottom + 4) break;
     const base = y + rowH / 2 + px * 0.35;
     ctx.fillStyle = "#fff"; ctx.globalAlpha = 0.75; ctx.font = F(800, px); ctx.fillText(hm(q.at_time) || "–", 70, base); ctx.globalAlpha = 1;
-    ctx.font = F(600, px); const label = q.responsible ? `${q.title}` : q.title;
-    ctx.fillStyle = "#fff"; const tx = 70 + ctx.measureText("00:00").width + 36; ctx.fillText(fit(ctx, label, W - 70 - tx - (q.responsible ? ctx.measureText(" · " + q.responsible).width * 0.8 : 0)), tx, base);
-    if (q.responsible) { const lw = ctx.measureText(fit(ctx, label, W - 70 - tx - ctx.measureText(" · " + q.responsible).width * 0.8)).width; ctx.font = F(500, Math.round(px * 0.8)); ctx.globalAlpha = 0.7; ctx.fillText(" · " + q.responsible, tx + lw, base); ctx.globalAlpha = 1; }
+    // duração no fim da linha, alinhada à direita
+    let right = W - 70;
+    if (q.duration_min) { ctx.font = F(600, Math.round(px * 0.8)); const dt = `${q.duration_min} min`; ctx.globalAlpha = 0.8; ctx.textAlign = "right"; ctx.fillText(dt, right, base); ctx.textAlign = "left"; ctx.globalAlpha = 1; right -= ctx.measureText(dt).width + 28; }
+    ctx.font = F(600, px); const tx = 70 + ctx.measureText("00:00").width + 36, room = right - tx;
+    const respW = q.responsible ? (ctx.font = F(500, Math.round(px * 0.8)), ctx.measureText(" · " + q.responsible).width) : 0;
+    ctx.font = F(600, px);
+    const label = fit(ctx, q.title, Math.max(room - respW, room * 0.55)); ctx.fillStyle = "#fff"; ctx.fillText(label, tx, base);
+    if (q.responsible) { const lw = ctx.measureText(label).width; ctx.font = F(500, Math.round(px * 0.8)); ctx.globalAlpha = 0.7; ctx.fillText(fit(ctx, " · " + q.responsible, Math.max(room - lw, 60)), tx + lw, base); ctx.globalAlpha = 1; }
     y += rowH; ctx.beginPath(); ctx.moveTo(70, y); ctx.lineTo(W - 70, y); ctx.stroke(); shown++;
   }
   if (shown < cues.length) { ctx.fillStyle = "rgba(255,255,255,.7)"; ctx.font = F(500, 34); ctx.fillText(`+ ${cues.length - shown} itens`, 70, y + 48); }
