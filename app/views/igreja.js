@@ -56,13 +56,26 @@ function cueForm(ev, c, cues, back, after) {
       <fieldset class="of"><legend>Duração (min)</legend><input type="number" name="dur" min="0" max="600" inputmode="numeric" value="${c?.duration_min ?? ""}"></fieldset></div>
     <label class="field"><span>Responsável</span><input name="resp" maxlength="120" placeholder="Quem conduz este momento" value="${attr(c?.responsible || "")}"></label>
     <label class="field"><span>Observações</span><textarea name="notes" maxlength="1000">${esc(c?.notes || "")}</textarea></label>
+    ${c ? `<p class="small muted">Ao mudar a hora ou a duração, os itens seguintes são reajustados.</p>` : ""}
     <button class="btn primary block" id="csv">Salvar</button>${c ? `<button type="button" class="btn danger block mt" id="cdel">${icon("trash")} Excluir item</button>` : ""}</form>`);
   const done = () => { s.close(); back(); after?.(); };
   s.el.querySelector("#cf").onsubmit = async (e2) => {
     e2.preventDefault(); const f = Object.fromEntries(new FormData(e2.target)); const b = s.el.querySelector("#csv"); busy(b);
     const row = { title: f.title.trim(), kind: f.kind, at_time: f.at || null, duration_min: f.dur === "" ? null : Number(f.dur), responsible: f.resp.trim() || null, notes: f.notes.trim() || null };
     try {
-      if (c) await must(sb.from("church_event_cues").update(row).eq("id", c.id));
+      if (c) {
+        await must(sb.from("church_event_cues").update(row).eq("id", c.id));
+        // mudou a hora ou a duração: os itens seguintes passam a começar quando o anterior termina
+        if (row.at_time && (row.at_time !== hm(c.at_time) || row.duration_min !== c.duration_min)) {
+          let prev = endOf({ at_time: row.at_time, duration_min: row.duration_min });
+          const ups = [];
+          for (const x of cues.slice(cues.findIndex((y) => y.id === c.id) + 1)) {
+            if (x.at_time && hm(x.at_time) !== prev) ups.push(sb.from("church_event_cues").update({ at_time: prev }).eq("id", x.id));
+            prev = endOf({ at_time: prev, duration_min: x.duration_min });
+          }
+          for (const r2 of await Promise.all(ups)) if (r2.error) throw r2.error;
+        }
+      }
       else await must(sb.from("church_event_cues").insert({ ...row, event_id: ev.id, org_id: state.org.id, position: cues.reduce((m, x) => Math.max(m, x.position), 0) + 1 }));
       done();
     } catch (err) { toast(errMsg(err), "err"); busy(b, false); }
