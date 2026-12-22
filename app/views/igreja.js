@@ -52,7 +52,7 @@ const eventTeams = (eventId) => sb.from("church_event_teams").select("team_id,te
 async function openEvent(e, ppl, again) {
   if (!e) return;
   const [serv, pend] = await Promise.all([eventTeams(e.id), sb.rpc("my_pending_scales").then((r) => (r.error ? [] : r.data || []))]);
-  const todo = pend.filter((p) => p.event_id === e.id);
+  const todo = pend.filter((p) => p.event_id === e.id && state.leaderOf.has(p.team_id));   // só o líder do ministério cria a escala; coordenador da agenda não
   const s = sheet(`<h3>${esc(e.title)}</h3>
     ${e.kind ? `<p><span class="tag soft">${esc(kindLabel(e.kind))}</span></p>` : ""}
     <p class="row gap-s muted">${icon("calendar")}${esc(fDateLong(e.starts_at))} às ${fTime(e.starts_at)}${e.ends_at ? ` até ${fTime(e.ends_at)}` : ""}</p>
