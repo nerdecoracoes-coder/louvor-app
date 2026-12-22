@@ -36,9 +36,8 @@ async function roteiroSheet(ev, after, editing = false) {
   const r = await sb.from("church_event_cues").select("*").eq("event_id", ev.id).order("position");
   if (r.error) return toast(errMsg(r.error), "err");
   const cues = (r.data || []).sort((a, b) => (a.at_time || "99:99").localeCompare(b.at_time || "99:99") || a.position - b.position);
-  const kindName = (k) => CUE_KINDS.find((x) => x[0] === k)?.[1] || "Outro";
   const line = (c) => `<${editing ? "button" : "div"} class="rtl-i"${editing ? ` data-cue="${c.id}"` : ""}><span class="rtl-t"><b>${hm(c.at_time) || "–"}</b>${c.duration_min && c.at_time ? `<small>até ${endOf(c)}</small>` : ""}</span>
-    <span class="rtl-b"><span class="rtl-n">${esc(c.title)}</span><span class="rtl-s">${esc(kindName(c.kind))}${c.duration_min ? ` · ${c.duration_min} min` : ""}${c.responsible ? ` · ${esc(c.responsible)}` : ""}</span>${c.notes ? `<span class="rtl-o">${esc(c.notes)}</span>` : ""}</span>${editing ? icon("chevronRight", "chev") : ""}</${editing ? "button" : "div"}>`;
+    <span class="rtl-b"><span class="rtl-n">${esc(c.title)}</span>${c.duration_min || c.responsible ? `<span class="rtl-s">${[c.duration_min ? `${c.duration_min} min` : "", c.responsible ? esc(c.responsible) : ""].filter(Boolean).join(" · ")}</span>` : ""}${c.notes ? `<span class="rtl-o">${esc(c.notes)}</span>` : ""}</span>${editing ? icon("chevronRight", "chev") : ""}</${editing ? "button" : "div"}>`;
   const s = sheet(`<h3>Roteiro · ${esc(ev.title)}</h3><p class="small muted" style="margin-top:-6px">${esc(cap(fDateLong(ev.starts_at)))} às ${fTime(ev.starts_at)}. Só você, como diretor deste culto, vê e edita este roteiro por enquanto.</p>
     ${cues.length ? `${editing ? `<p class="small muted">Toque num item para editar ou excluir.</p>` : ""}<div class="rtl">${cues.map(line).join("")}</div>` : `<p class="muted">Nenhum item ainda. Toque em Novo item para começar.</p>`}
     ${editing ? `<button class="btn primary block mt" id="cdone">${icon("check")} Concluir edição</button>`
