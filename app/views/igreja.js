@@ -4,6 +4,7 @@ import { temaBanner } from "../lib/tema-anual.js";
 import { pickFile, uploadPublic, quickRow, hasRepertoire, sb, state, must, esc, attr, icon, avatar, fDateLong, fMonthYear, cap, fDay, fMon, fTime, fDate, people, personName, myName, isStaff, isAdmin, canEditAgenda, canSeeDirector, canManageTeam, sheet, toast, errMsg, busy, on, go, empty, spinner,
   confirmDialog, fromLocal, ymd, teamBadge, teamTypeLabel, invalidatePeople } from "../core.js";
 import { CUE_KINDS } from "./multimidia.js";
+import { loadUploaded, currentArt, srcOf, renderArt, shareArt, pickArt } from "./roteiro-arte.js";
 import { noticeCard, openNotice, birthdaySection } from "./home.js";
 import { menuShow } from "../core.js";
 import { hasTutorials } from "./ajuda.js";
@@ -53,9 +54,33 @@ async function roteiroSheet(ev, after) {
     <span class="rtl-b"><span class="rtl-n">${esc(c.title)}</span>${c.duration_min || c.responsible ? `<span class="rtl-s">${[c.duration_min ? `${c.duration_min} min` : "", c.responsible ? esc(c.responsible) : ""].filter(Boolean).join(" · ")}</span>` : ""}${c.notes ? `<span class="rtl-o">${esc(c.notes)}</span>` : ""}</span>${editing ? icon("chevronRight", "chev") : ""}</${editing ? "button" : "div"}>`;
   const s = sheet(`<h3>Roteiro · ${esc(ev.title)}</h3><p class="small muted" style="margin-top:-6px">${esc(cap(fDateLong(ev.starts_at)))} às ${fTime(ev.starts_at)}. Só você, como diretor deste culto, vê e edita este roteiro por enquanto.</p>
     ${cues.length ? `<p class="small muted">Toque num item para editar ou excluir.</p><div class="rtl">${cues.map(line).join("")}</div>` : `<p class="muted">Nenhum item ainda. Toque em Novo item para começar.</p>`}
-    <button class="btn primary block mt" id="cadd">${icon("plus")} Novo item</button>`);
+    <button class="btn primary block mt" id="cadd">${icon("plus")} Novo item</button>
+    ${cues.length ? `<div class="sec"><h2>Arte do roteiro</h2></div><div id="artbox"><p class="muted small">Preparando a arte…</p></div>` : ""}`);
+  if (cues.length) artBox(s, ev, cues, after);
   s.el.querySelector("#cadd")?.addEventListener("click", () => { s.close(); cueForm(ev, null, cues, () => roteiroSheet(ev, after), after); });
   on(s.el, "click", "[data-cue]", (e, b) => { s.close(); cueForm(ev, cues.find((c) => c.id === b.dataset.cue), cues, () => roteiroSheet(ev, after), after); });
+}
+// Arte do roteiro: prévia, compartilhar, arte padrão da igreja e arte só deste culto
+async function artBox(s, ev, cues, after) {
+  const box = s.el.querySelector("#artbox"); if (!box) return;
+  try {
+    const uploaded = await loadUploaded(), cur = await currentArt(ev.id, uploaded);
+    const canvas = await renderArt({ ev, cues, src: srcOf(cur.key, uploaded) });
+    if (!box.isConnected) return;
+    const img = document.createElement("img"); img.className = "artprev"; img.alt = "Prévia da arte do roteiro"; img.src = canvas.toDataURL("image/jpeg", 0.8);
+    box.innerHTML = `<p class="small muted" style="text-align:center">${cur.own ? "Arte personalizada deste culto" : cur.std ? "Arte padrão da igreja" : "Arte inicial do app (você ainda não escolheu uma padrão)"}</p>`;
+    box.appendChild(img);
+    box.insertAdjacentHTML("beforeend", `<button class="btn primary block mt" id="ashare">${icon("share")} Compartilhar arte</button>
+      <button class="btn ghost block mt" id="astd">Escolher a arte padrão de todos os cultos</button>
+      <button class="btn ghost block mt" id="aown">Personalizar só este culto</button>${cur.own ? `<button class="btn ghost block mt" id="aback">Voltar à arte padrão</button>` : ""}`);
+    const reopen = () => { s.close(); roteiroSheet(ev, after); };
+    box.querySelector("#ashare").onclick = () => shareArt(canvas, ev.title);
+    box.querySelector("#astd").onclick = () => pickArt({ title: "Arte padrão de todos os cultos", current: cur.std || cur.key, onPick: async (key) => {
+      const r = await sb.from("church_roteiro_settings").upsert({ org_id: state.org.id, default_art: key, updated_at: new Date().toISOString() }, { onConflict: "org_id" }); if (r.error) return toast(errMsg(r.error), "err"); toast("Arte padrão definida"); reopen(); } });
+    box.querySelector("#aown").onclick = () => pickArt({ title: "Arte só deste culto", current: cur.own || cur.key, onPick: async (key) => {
+      const r = await sb.from("church_event_roteiro").upsert({ event_id: ev.id, org_id: state.org.id, art: key, updated_at: new Date().toISOString() }, { onConflict: "event_id" }); if (r.error) return toast(errMsg(r.error), "err"); toast("Arte deste culto definida"); reopen(); } });
+    box.querySelector("#aback")?.addEventListener("click", async () => { const r = await sb.from("church_event_roteiro").delete().eq("event_id", ev.id); if (r.error) return toast(errMsg(r.error), "err"); reopen(); });
+  } catch (err) { if (box.isConnected) box.innerHTML = `<p class="muted small">Não foi possível montar a arte agora.</p>`; }
 }
 function cueForm(ev, c, cues, back, after) {
   const s = sheet(`<h3>${c ? "Editar item" : "Novo item do roteiro"}</h3><form id="cf">

@@ -406,8 +406,8 @@ export async function shrinkImage(file, max = 1200, quality = 0.85) {
   const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", quality));
   return blob ? new File([blob], file.name.replace(/\.\w+$/, ".jpg"), { type: "image/jpeg" }) : file;
 }
-export async function uploadPublic(path, file) {
-  const f = await shrinkImage(file);
+export async function uploadPublic(path, file, max = 1200) {
+  const f = await shrinkImage(file, max);
   const fullPath = `${path}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${(f.name.split(".").pop() || "jpg").toLowerCase()}`;
   const r = await sb.storage.from("media").upload(fullPath, f, { upsert: true });
   if (r.error) throw r.error;
