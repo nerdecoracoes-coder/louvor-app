@@ -12,7 +12,7 @@ import { newRepeat, repeatFields, repeatEvent, datesOf, syncUntil } from "../lib
 
 export function register(route) {
   route("/igreja", (p, el, a) => churchHome(el, a));
-  route("/agenda", (p, el, a) => agenda(el, a));
+  route("/agenda", () => go(`/igreja${/novo=1/.test(location.hash) ? "?novo=1" : ""}`));   // a agenda mora no Início da igreja; links antigos continuam funcionando
 }
 
 const upcoming = (days) => {
@@ -122,46 +122,6 @@ export async function pendingScalesCard(teamId = null) {
   return `<a class="pending" role="alert" href="${lnk}" style="display:block;text-decoration:none;color:inherit"><div class="pt">${icon("bell")}<b>${rows.length === 1 ? "Escala solicitada (1)" : `Escalas solicitadas (${rows.length})`}</b><span class="go" style="margin-left:auto">Ver mais ${icon("chevronRight")}</span></div></a>`;
 }
 
-// Agenda da igreja: calendário do mês (ou lista), botão de adicionar, como nas escalas dos times
-async function agenda(el, alive) {
-  const MODE_KEY = "somos.agenda.mode";
-  let mode = "calendar"; try { mode = localStorage.getItem(MODE_KEY) === "list" ? "list" : "calendar"; } catch { /* ok */ }
-  const ppl = await people();
-  let month = new Date(ymd(new Date()) + "T12:00:00"); month.setDate(1);
-  let selDay = ymd(new Date());
-  async function draw() {
-    el.innerHTML = spinner();
-    const from = new Date(month.getFullYear(), month.getMonth(), 1).toISOString(), to = new Date(month.getFullYear(), month.getMonth() + 1, 1).toISOString();
-    const evs = await must(sb.from("church_events").select("*").eq("org_id", state.org.id).gte("starts_at", from).lt("starts_at", to).order("starts_at"));
-    if (!alive()) return;
-    const last = new Date(month.getFullYear(), month.getMonth() + 1, 0), today = ymd(new Date());
-    const cells = [];
-    for (let i = 0; i < month.getDay(); i++) cells.push(`<div class="d out"></div>`);
-    for (let d = 1; d <= last.getDate(); d++) {
-      const key = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-      const n = evs.filter((e) => ymd(e.starts_at) === key).length;
-      cells.push(`<button class="d${key === today ? " today" : ""}${key === selDay ? " sel" : ""}" data-day="${key}">${d}<span class="marks">${"<i></i>".repeat(Math.min(3, n))}</span></button>`);
-    }
-    const nav = `<div class="calhead"><button class="iconbtn" data-m="-1">${icon("chevronLeft")}</button><b>${fMonthYear(month)}</b><button class="iconbtn" data-m="1">${icon("chevronRight")}</button></div>`;
-    const dayEvs = evs.filter((e) => ymd(e.starts_at) === selDay);
-    el.innerHTML = `<div class="pagehead"><h1>Agenda da igreja</h1>
-        <button class="iconbtn" id="modebtn" aria-label="${mode === "list" ? "Ver em calendário" : "Ver em lista"}" title="${mode === "list" ? "Ver em calendário" : "Ver em lista"}">${icon(mode === "list" ? "calendar" : "list")}</button>
-        ${canEditAgenda() ? `<button class="btn primary sm" id="newev">${icon("plus")} Novo evento</button>` : ""}</div>
-      <div class="card">${nav}${mode === "list" ? "" : `<div class="cal">${["D", "S", "T", "Q", "Q", "S", "S"].map((x) => `<div class="dow">${x}</div>`).join("")}${cells.join("")}</div>`}</div>
-      ${mode === "list" ? "" : `<div class="sec"><h2>${esc(cap(fDateLong(selDay + "T15:00:00Z")))}</h2></div>
-        ${dayEvs.length ? `<div class="list">${dayEvs.map(eventRow).join("")}</div>` : `<p class="muted small">Nada neste dia.</p>`}`}
-      <div class="sec"><h2>${mode === "list" ? "Eventos do mês" : "Todos do mês"}</h2><span class="muted small">${evs.length}</span></div>
-      ${evs.length ? `<div class="list">${evs.map(eventRow).join("")}</div>` : `<div class="card">${empty("calendar", "Nada na agenda neste mês", canEditAgenda() ? "Toque em Novo evento para marcar." : "Os eventos da igreja aparecem aqui.")}</div>`}`;
-    const again = () => draw();
-    el.querySelector("#newev")?.addEventListener("click", () => eventForm(again, null, [], selDay));
-    el.querySelector("#modebtn").onclick = () => { mode = mode === "list" ? "calendar" : "list"; try { localStorage.setItem(MODE_KEY, mode); } catch { /* ok */ } draw(); };
-    el.querySelectorAll("[data-m]").forEach((b) => { b.onclick = () => { month.setMonth(month.getMonth() + Number(b.dataset.m)); selDay = ymd(month); draw(); }; });
-    el.querySelectorAll("[data-day]").forEach((b) => { b.onclick = () => { selDay = b.dataset.day; draw(); }; });
-    on(el, "click", "[data-ev]", (e, b) => openEvent(evs.find((x) => x.id === b.dataset.ev), ppl, again));
-  }
-  await draw();
-}
-
 // Calendário do mês na página da igreja: cada dia com evento mostra o título dentro da célula; tocar no dia lista os eventos dele.
 function homeCalendar(box, ppl, again, alive) {
   let month = new Date(ymd(new Date()) + "T12:00:00"); month.setDate(1);
@@ -192,6 +152,7 @@ function homeCalendar(box, ppl, again, alive) {
   }
   on(box, "click", "[data-ev]", (e, b) => openEvent(evs.find((x) => x.id === b.dataset.ev), ppl, again));
   load();
+  return () => selDay;
 }
 
 export async function churchHome(el, alive) {
@@ -219,7 +180,7 @@ export async function churchHome(el, alive) {
   ${notices.length ? `<div class="carousel" id="notices">${notices.map(noticeCard).join("")}</div>`
     : empty("megaphone", "Nenhum aviso publicado", canEditAgenda() ? `<a class="link" href="#/avisos/novo">Publicar o primeiro aviso</a>` : "Os comunicados da igreja aparecem aqui.")}
 
-  <div class="sec"><h2>Agenda da igreja</h2><a href="#/agenda">Ver tudo ${icon("chevronRight")}</a></div>
+  <div class="sec"><h2>Agenda da igreja</h2>${canEditAgenda() ? `<button class="iconbtn" id="newev3" aria-label="Novo evento na data escolhida" title="Novo evento na data escolhida">${icon("plus")}</button>` : ""}</div>
   <div id="agcal">${spinner()}</div>
 
   <div class="sec"><h2>Ministérios e times</h2><a href="#/times">Todos ${icon("chevronRight")}</a></div>
@@ -227,7 +188,7 @@ export async function churchHome(el, alive) {
 
   ${birthdaySection([...ppl.values()])}
   ${canEditAgenda() || isAdmin() ? `<div class="sec"><h2>Ações da igreja</h2></div><div class="chips" style="flex-wrap:wrap">
-    ${canEditAgenda() ? `<button class="chip" id="newev2">${icon("calendar")} Novo evento</button><a class="chip" href="#/avisos/novo">${icon("megaphone")} Novo aviso</a>` : ""}
+    ${canEditAgenda() ? `<a class="chip" href="#/avisos/novo">${icon("megaphone")} Novo aviso</a>` : ""}
     ${isAdmin() ? `<a class="chip" href="#/times/novo">${icon("users")} Novo time</a><a class="chip" href="#/convidar-membro">${icon("org")} Convidar membro da igreja</a><button class="chip" id="edcoord">${icon("calendar")} Coordenadores da agenda</button><button class="chip" id="eddir">${icon("user")} Diretores de culto</button>` : ""}</div>` : ""}`;
   const again = () => churchHome(el, alive);
   // "Para você": cards escolhidos pelo servidor (só com conteúdo real, público e destino funcionais); se a atualização do banco faltar, a seção some
@@ -236,10 +197,9 @@ export async function churchHome(el, alive) {
     box.innerHTML = discoverSection(r.data.cards); wireImages(box);
   }).catch(() => {});
   sb.rpc("shortcuts_for_me", { p_org: state.org.id }).then((r) => { const b = el.querySelector("#dsc"); if (b && alive() && !r.error && r.data?.length) b.innerHTML = quickRow(r.data.map((x) => [x.icon, x.label, x.route])); }).catch(() => {});
-  el.querySelector("#newev")?.addEventListener("click", () => eventForm(again));
-  el.querySelector("#newev2")?.addEventListener("click", () => eventForm(again));
   if (/[?&]novo=1/.test(location.hash) && canEditAgenda()) { history.replaceState(null, "", location.hash.replace(/[?&]novo=1/, "")); eventForm(again); }
-  homeCalendar(el.querySelector("#agcal"), ppl, again, alive);
+  const selDayOf = homeCalendar(el.querySelector("#agcal"), ppl, again, alive);
+  el.querySelector("#newev3")?.addEventListener("click", () => eventForm(again, null, [], selDayOf()));
   on(el, "click", "[data-notice]", (e, b) => openNotice(notices.find((n) => n.id === b.dataset.notice), ppl));
   on(el, "click", "[data-team]", (e, b) => go(`/times/${b.dataset.team}`));
   el.querySelector("#addlead")?.addEventListener("click", () => pickLeaderSheet(ppl, leaders, again));

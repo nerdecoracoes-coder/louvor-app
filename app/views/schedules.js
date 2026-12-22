@@ -116,7 +116,7 @@ async function editor(el, scheduleId, teamId) {
     el.innerHTML = `<div class="pagehead"><a class="back" href="javascript:history.back()">${icon("chevronLeft")}</a><h1>Nova escala</h1></div>
       <p class="muted">A escala é criada dentro de um time. A igreja cadastra os eventos na agenda e cada time monta a sua escala a partir deles.</p>
       <div class="list">${teams.map((t) => `<a class="li" href="#/escala/nova/${t.id}">${teamBadge(t)}<span class="grow"><span class="t">${esc(t.name)}</span><span class="s">Criar escala deste time</span></span>${icon("chevronRight", "chev")}</a>`).join("")}</div>
-      <a class="btn ghost block mt" href="#/agenda">${icon("calendar")} Ver a agenda da igreja</a>`;
+      <a class="btn ghost block mt" href="#/igreja">${icon("calendar")} Ver a agenda da igreja</a>`;
     return;
   }
   const askTeam = false;

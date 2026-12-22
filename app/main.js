@@ -169,7 +169,7 @@ function openMenu() {
       ...cond(state.myTeams.length > 1 || (!teamOnly() && hasServos()), ["swap", "Trocar de time", "act:switch"]),
     ];
     const igreja = t ? cond(!teamOnly(), ["gift", "Aniversariantes", "#/aniversariantes"]) : [
-      ["calendar", "Agenda da igreja", "#/agenda"], ...cond(state.menu?.events === true, ["star", "Eventos", "#/eventos"]), ...cond(state.menu?.sermons === true, ["play", "Pregações", "#/pregacoes"]), ["heart", "Cuidado com Pessoas", "#/cuidado"], ...cond(state.menu?.contents === true, ["play", "Conteúdos", "#/conteudos"]), ...cond(state.menu?.plans === true, ["book", "Planos de leitura", "#/planos"]), ["search", "Buscar", "#/busca"], ["megaphone", "Avisos", "#/avisos"], ["users", "Ministérios e times", "#/times"], ["gift", "Aniversariantes", "#/aniversariantes"]];
+      ...cond(state.menu?.events === true, ["star", "Eventos", "#/eventos"]), ...cond(state.menu?.sermons === true, ["play", "Pregações", "#/pregacoes"]), ["heart", "Cuidado com Pessoas", "#/cuidado"], ...cond(state.menu?.contents === true, ["play", "Conteúdos", "#/conteudos"]), ...cond(state.menu?.plans === true, ["book", "Planos de leitura", "#/planos"]), ["search", "Buscar", "#/busca"], ["megaphone", "Avisos", "#/avisos"], ["users", "Ministérios e times", "#/times"], ["gift", "Aniversariantes", "#/aniversariantes"]];
     const caminhada = [
       ["user", "Meu cadastro", "#/meu-cadastro"],
       ...cond(menuShow("journeys"), ["route", "Minhas jornadas", "#/jornadas"]),

@@ -1872,3 +1872,15 @@ label.li input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--a
 .vcg[open] > summary .chev { transform: rotate(90deg); }
 .vcsub { padding-left: 14px; border-left: 2px solid rgba(var(--w), .12); margin: 0 0 6px 16px; }
 @media (prefers-reduced-motion: reduce) { .vcg > summary .chev { transition: none; } }
+
+/* Agenda do Início: tamanho do calendário igual ao da antiga página "Agenda" (mais ar e números maiores) */
+.hcalbox { padding: 14px 10px 12px; }
+.hcalbox .calhead { padding: 0 4px; }
+.hcal { gap: 3px; }
+.hcal .dow { font-size: 12px; font-weight: 600; padding: 6px 0 8px; }
+.hcal .hd { min-height: 54px; padding: 5px 3px; }
+.hcal .hd b { font-size: 15px; padding: 2px 4px; }
+.hcal .hd .hev { font-size: 9.5px; }
+.sec .iconbtn { background: var(--accent); color: #fff; width: 36px; height: 36px; border-radius: 50%; box-shadow: var(--lift, none); }
+.sec .iconbtn:active { transform: scale(.94); }
+@media (min-width: 900px) { .hcal .hd { min-height: 84px; } }
