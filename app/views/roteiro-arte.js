@@ -90,15 +90,9 @@ export async function renderArt({ ev, cues, src }) {
   ctx.fillStyle = "#fff"; ctx.font = F(800, 56); ctx.fillText("Roteiro", 70, y); y += 30;
   const bottom = H - 170, n = Math.max(1, cues.length);
   const timeW = (px) => (ctx.font = F(800, px), ctx.measureText("00:00").width + 36);
-  // nome do responsável que não cabe ao lado do título vai para a linha de baixo (só nesses casos)
   const layout = (rowH) => {
     const px = Math.round(rowH * 0.46), tx = 70 + timeW(px);
-    return { px, tx, two: cues.map((q) => {
-      if (!q.responsible) return false;
-      let right = W - 70; if (q.duration_min) { ctx.font = F(600, Math.round(px * 0.8)); right -= ctx.measureText(`${q.duration_min} min`).width + 28; }
-      ctx.font = F(600, px); const tw = ctx.measureText(q.title).width; ctx.font = F(500, Math.round(px * 0.8));
-      return tw + ctx.measureText(" · " + q.responsible).width > right - tx;
-    }) };
+    return { px, tx, two: cues.map((q) => !!q.responsible) };   // o responsável fica sempre embaixo do nome do momento
   };
   let rowH = Math.max(64, Math.min(104, (bottom - y) / n)), L = layout(rowH);
   for (let k = 0; k < 2; k++) { const units = L.two.reduce((u, t) => u + (t ? 1.5 : 1), 0) + (cues.length ? 0 : 1); rowH = Math.max(64, Math.min(104, (bottom - y) / units)); L = layout(rowH); }
