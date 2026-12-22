@@ -31,6 +31,17 @@ const titles = async () => {
 // Roteiro do culto: só o diretor escolhido para o evento cria e edita (o envio aos escalados vem depois).
 const hm = (t) => (t ? t.slice(0, 5) : "");
 const endOf = (c) => { if (!c.at_time) return ""; const [h, m] = c.at_time.split(":").map(Number), t = h * 60 + m + (c.duration_min || 0); return `${String(Math.floor(t / 60) % 24).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`; };
+const sortCues = (l) => [...l].sort((a, b) => (a.at_time || "99:99").localeCompare(b.at_time || "99:99") || a.position - b.position);
+// Cada item começa quando o anterior termina: refaz a hora de todos os itens depois da posição idx
+async function recalcAfter(list, idx) {
+  if (idx < 0 || !list[idx]?.at_time) return;
+  let prev = endOf(list[idx]); const ups = [];
+  for (const x of list.slice(idx + 1)) {
+    if (x.at_time && hm(x.at_time) !== prev) ups.push(sb.from("church_event_cues").update({ at_time: prev }).eq("id", x.id));
+    prev = endOf({ at_time: prev, duration_min: x.duration_min });
+  }
+  for (const r of await Promise.all(ups)) if (r.error) throw r.error;
+}
 async function roteiroSheet(ev, after, editing = false) {
   if (!ev) return;
   const r = await sb.from("church_event_cues").select("*").eq("event_id", ev.id).order("position");
@@ -56,33 +67,25 @@ function cueForm(ev, c, cues, back, after) {
       <fieldset class="of"><legend>Duração (min)</legend><input type="number" name="dur" min="0" max="600" inputmode="numeric" value="${c?.duration_min ?? ""}"></fieldset></div>
     <label class="field"><span>Responsável</span><input name="resp" maxlength="120" placeholder="Quem conduz este momento" value="${attr(c?.responsible || "")}"></label>
     <label class="field"><span>Observações</span><textarea name="notes" maxlength="1000">${esc(c?.notes || "")}</textarea></label>
-    ${c ? `<p class="small muted">Ao mudar a hora ou a duração, os itens seguintes são reajustados.</p>` : ""}
+    ${c ? `<p class="small muted">Qualquer alteração (hora, duração, novo item ou exclusão) reajusta os horários dos itens seguintes.</p>` : ""}
     <button class="btn primary block" id="csv">Salvar</button>${c ? `<button type="button" class="btn danger block mt" id="cdel">${icon("trash")} Excluir item</button>` : ""}</form>`);
   const done = () => { s.close(); back(); after?.(); };
   s.el.querySelector("#cf").onsubmit = async (e2) => {
     e2.preventDefault(); const f = Object.fromEntries(new FormData(e2.target)); const b = s.el.querySelector("#csv"); busy(b);
     const row = { title: f.title.trim(), kind: f.kind, at_time: f.at || null, duration_min: f.dur === "" ? null : Number(f.dur), responsible: f.resp.trim() || null, notes: f.notes.trim() || null };
     try {
-      if (c) {
-        await must(sb.from("church_event_cues").update(row).eq("id", c.id));
-        // mudou a hora ou a duração: os itens seguintes passam a começar quando o anterior termina
-        if (row.at_time && (row.at_time !== hm(c.at_time) || row.duration_min !== c.duration_min)) {
-          let prev = endOf({ at_time: row.at_time, duration_min: row.duration_min });
-          const ups = [];
-          for (const x of cues.slice(cues.findIndex((y) => y.id === c.id) + 1)) {
-            if (x.at_time && hm(x.at_time) !== prev) ups.push(sb.from("church_event_cues").update({ at_time: prev }).eq("id", x.id));
-            prev = endOf({ at_time: prev, duration_min: x.duration_min });
-          }
-          for (const r2 of await Promise.all(ups)) if (r2.error) throw r2.error;
-        }
-      }
-      else await must(sb.from("church_event_cues").insert({ ...row, event_id: ev.id, org_id: state.org.id, position: cues.reduce((m, x) => Math.max(m, x.position), 0) + 1 }));
+      let id = c?.id;
+      if (c) await must(sb.from("church_event_cues").update(row).eq("id", c.id));
+      else id = (await must(sb.from("church_event_cues").insert({ ...row, event_id: ev.id, org_id: state.org.id, position: cues.reduce((m, x) => Math.max(m, x.position), 0) + 1 }).select("id").single())).id;
+      // qualquer alteração refaz os horários dos itens seguintes
+      const list = sortCues([...cues.filter((x) => x.id !== id), { id, position: c?.position ?? 1e9, at_time: row.at_time, duration_min: row.duration_min }]);
+      await recalcAfter(list, list.findIndex((x) => x.id === id));
       done();
     } catch (err) { toast(errMsg(err), "err"); busy(b, false); }
   };
   s.el.querySelector("#cdel")?.addEventListener("click", async () => {
     if (!(await confirmDialog("Excluir este item do roteiro?", "Excluir", true))) return;
-    try { await must(sb.from("church_event_cues").delete().eq("id", c.id)); done(); } catch (err) { toast(errMsg(err), "err"); }
+    try { await must(sb.from("church_event_cues").delete().eq("id", c.id)); const list = sortCues(cues.filter((x) => x.id !== c.id)); await recalcAfter(list, cues.findIndex((x) => x.id === c.id) - 1); done(); } catch (err) { toast(errMsg(err), "err"); }
   });
 }
 
