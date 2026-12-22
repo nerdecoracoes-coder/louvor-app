@@ -337,12 +337,32 @@ export function errMsg(e) {
 export async function must(p) { const r = await p; if (r.error) throw r.error; return r.data; }
 
 // Folha inferior (bottom sheet) reutilizável. Retorna { el, close }.
+// Regra do app: lista extensa começa com campo de busca. Em qualquer folha, uma lista com 8 itens ou mais ganha a busca sozinha
+// (folhas que já têm o próprio campo de busca ficam como estão; use data-nosearch na lista para dispensar).
+const norm = (t) => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+function autoSearch(wrap) {
+  if (wrap.querySelector("input[type=search], .psearch, .search")) return;
+  for (const list of wrap.querySelectorAll(".sheet .list:not([data-nosearch])")) {
+    const rows = [...list.children].filter((r) => r.classList.contains("li"));
+    if (rows.length < 8) continue;
+    const box = document.createElement("label"); box.className = "psearch";
+    box.innerHTML = `${icon("search")}<input type="search" placeholder="Buscar pelo nome" autocomplete="off" aria-label="Buscar na lista">`;
+    const none = document.createElement("p"); none.className = "small muted"; none.textContent = "Nada encontrado."; none.hidden = true;
+    list.before(box); list.after(none);
+    box.querySelector("input").addEventListener("input", (e) => {
+      const q = norm(e.target.value.trim()); let n = 0;
+      for (const r of rows) { const ok = !q || norm(r.textContent).includes(q); r.hidden = !ok; if (ok) n++; }
+      none.hidden = n > 0;
+    });
+  }
+}
 export function sheet(html, { onClose, wide = false } = {}) {
   const wrap = document.createElement("div");
   wrap.className = "sheet-wrap";
   wrap.innerHTML = `<div class="sheet${wide ? " wide" : ""}" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div>`;
   document.body.appendChild(wrap);
   document.body.classList.add("noscroll");
+  autoSearch(wrap);
   // teclado na tela: a folha acompanha a área realmente visível, para nada ficar escondido atrás dele
   const vv = window.visualViewport;
   const fit = () => {
