@@ -1864,3 +1864,11 @@ label.li input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--a
 .bpmnote { flex: 1 1 100%; display: flex; gap: 8px; align-items: flex-start; font-size: 13px; line-height: 1.45; color: var(--muted); padding: 10px 12px; border-radius: 12px; background: rgba(var(--accent-rgb), .1); box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), .18); }
 .bpmnote .ic { flex: none; width: 16px; height: 16px; margin-top: 1px; color: var(--accent-ink); }
 .bpmhelp .chip { height: auto; min-height: 36px; padding-top: 7px; padding-bottom: 7px; white-space: normal; text-align: left; }
+
+/* "Ver como": grupos que abrem a lista de ministérios */
+.vcg > summary { list-style: none; cursor: pointer; }
+.vcg > summary::-webkit-details-marker { display: none; }
+.vcg > summary .chev { transition: transform .2s ease; }
+.vcg[open] > summary .chev { transform: rotate(90deg); }
+.vcsub { padding-left: 14px; border-left: 2px solid rgba(var(--w), .12); margin: 0 0 6px 16px; }
+@media (prefers-reduced-motion: reduce) { .vcg > summary .chev { transition: none; } }

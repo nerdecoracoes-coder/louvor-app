@@ -457,7 +457,7 @@ export function setVerComo(v) { if (!v && isDemoAdmin()) v = { tipo: "admin" }; 
 export function verComoLabel(v = state.verComo) {
   if (!v) return "";
   const t = v.team === "all" ? "todos os ministérios" : (state.orgTeams || []).find((x) => x.id === v.team)?.name || "";
-  return v.tipo === "lider" ? (v.team === "all" ? "Líder de todos os ministérios" : `Líder · ${t}`) : v.tipo === "servo" ? (v.team === "all" ? "Servo de todos os ministérios" : `Servo · ${t}`) : v.tipo === "admin" ? "Administrador da igreja" : v.tipo === "pastor" ? "Pastor (SOMOS Chamados)" : "Membro sem ministério (SOMOS Um)";
+  return v.tipo === "lider" ? (v.team === "all" ? "Líder de todos os ministérios" : `Líder · ${t}`) : v.tipo === "servo" ? (v.team === "all" ? "Servo de todos os ministérios" : `Servo · ${t}`) : v.tipo === "admin" ? "Administrador da igreja" : v.tipo === "pastor" ? "Pastor (SOMOS Chamados)" : v.tipo === "agenda" ? "Coordenador da agenda" : v.tipo === "diretor" ? "Diretor de culto" : "Membro sem ministério (SOMOS Um)";
 }
 function applyVerComo() {
   state.verComo = null;
@@ -469,7 +469,7 @@ function applyVerComo() {
   state.verComo = v;
   const mine = all ? (state.orgTeams || []).map((x) => ({ ...x, is_leader: v.tipo === "lider" })) : team ? [{ ...team, is_leader: v.tipo === "lider" }] : [];
   state.role = v.tipo === "admin" ? "admin" : "member";
-  state.myTeams = mine; state.leaderOf = new Set(mine.filter((x) => x.is_leader).map((x) => x.id)); state.agendaCoord = false;
+  state.myTeams = mine; state.leaderOf = new Set(mine.filter((x) => x.is_leader).map((x) => x.id)); state.agendaCoord = v.tipo === "agenda";
   const pastor = v.tipo === "pastor";   // liderança geral: sem administrar a igreja, com cuidado e pessoas
   state.access = { developer: false, admin: v.tipo === "admin", member: true, general_leader: pastor ? { actions: ["view", "create", "edit", "approve", "manage"] } : null, secretary: null,
     people: pastor ? ["people_view", "people_edit", "people_approve", "people_welcome"] : [], networks: [],
