@@ -88,25 +88,47 @@ export async function renderArt({ ev, cues, src }) {
 
   // roteiro
   ctx.fillStyle = "#fff"; ctx.font = F(800, 56); ctx.fillText("Roteiro", 70, y); y += 30;
-  const bottom = H - 170, n = Math.max(1, cues.length), rowH = Math.max(64, Math.min(104, (bottom - y) / n)), px = Math.round(rowH * 0.46);
+  const bottom = H - 170, n = Math.max(1, cues.length);
+  const timeW = (px) => (ctx.font = F(800, px), ctx.measureText("00:00").width + 36);
+  // nome do responsável que não cabe ao lado do título vai para a linha de baixo (só nesses casos)
+  const layout = (rowH) => {
+    const px = Math.round(rowH * 0.46), tx = 70 + timeW(px);
+    return { px, tx, two: cues.map((q) => {
+      if (!q.responsible) return false;
+      let right = W - 70; if (q.duration_min) { ctx.font = F(600, Math.round(px * 0.8)); right -= ctx.measureText(`${q.duration_min} min`).width + 28; }
+      ctx.font = F(600, px); const tw = ctx.measureText(q.title).width; ctx.font = F(500, Math.round(px * 0.8));
+      return tw + ctx.measureText(" · " + q.responsible).width > right - tx;
+    }) };
+  };
+  let rowH = Math.max(64, Math.min(104, (bottom - y) / n)), L = layout(rowH);
+  for (let k = 0; k < 2; k++) { const units = L.two.reduce((u, t) => u + (t ? 1.5 : 1), 0) + (cues.length ? 0 : 1); rowH = Math.max(64, Math.min(104, (bottom - y) / units)); L = layout(rowH); }
+  const total = () => L.two.reduce((u, t) => u + (t ? 1.5 : 1), 0) * rowH;
+  for (let k = 0; k < 14 && total() > bottom - y && rowH > 48; k++) { rowH *= 0.94; L = layout(rowH); }   // garante que todos os itens caibam
+  const { px, tx } = L;
   ctx.strokeStyle = "rgba(255,255,255,.16)"; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(70, y); ctx.lineTo(W - 70, y); ctx.stroke();
   let shown = 0;
-  for (const q of cues) {
-    if (y + rowH > bottom + 4) break;
-    const base = y + rowH / 2 + px * 0.35;
+  for (const [i, q] of cues.entries()) {
+    const two = L.two[i], rh = two ? rowH * 1.5 : rowH;
+    if (y + rh > bottom + 4) break;
+    const base = y + rh * (two ? 0.4 : 0.5) + px * 0.35;
     ctx.fillStyle = "#fff"; ctx.globalAlpha = 0.75; ctx.font = F(800, px); ctx.fillText(hm(q.at_time) || "–", 70, base); ctx.globalAlpha = 1;
     // duração no fim da linha, alinhada à direita
     let right = W - 70;
     if (q.duration_min) { ctx.font = F(600, Math.round(px * 0.8)); const dt = `${q.duration_min} min`; ctx.globalAlpha = 0.8; ctx.textAlign = "right"; ctx.fillText(dt, right, base); ctx.textAlign = "left"; ctx.globalAlpha = 1; right -= ctx.measureText(dt).width + 28; }
-    ctx.font = F(600, px); const tx = 70 + ctx.measureText("00:00").width + 36, room = right - tx;
-    const respW = q.responsible ? (ctx.font = F(500, Math.round(px * 0.8)), ctx.measureText(" · " + q.responsible).width) : 0;
+    const room = right - tx;
     ctx.font = F(600, px);
-    const label = fit(ctx, q.title, Math.max(room - respW, room * 0.55)); ctx.fillStyle = "#fff"; ctx.fillText(label, tx, base);
-    if (q.responsible) { const lw = ctx.measureText(label).width; ctx.font = F(500, Math.round(px * 0.8)); ctx.globalAlpha = 0.7; ctx.fillText(fit(ctx, " · " + q.responsible, Math.max(room - lw, 60)), tx + lw, base); ctx.globalAlpha = 1; }
-    y += rowH; ctx.beginPath(); ctx.moveTo(70, y); ctx.lineTo(W - 70, y); ctx.stroke(); shown++;
+    if (two) {
+      ctx.fillText(fit(ctx, q.title, room), tx, base);
+      ctx.font = F(500, Math.round(px * 0.8)); ctx.globalAlpha = 0.7; ctx.fillText(fit(ctx, q.responsible, W - 70 - tx), tx, base + px * 0.95); ctx.globalAlpha = 1;
+    } else {
+      ctx.font = F(500, Math.round(px * 0.8)); const respW = q.responsible ? ctx.measureText(" · " + q.responsible).width : 0; ctx.font = F(600, px);
+      const label = fit(ctx, q.title, Math.max(room - respW, room * 0.55)); ctx.fillText(label, tx, base);
+      if (q.responsible) { const lw = ctx.measureText(label).width; ctx.font = F(500, Math.round(px * 0.8)); ctx.globalAlpha = 0.7; ctx.fillText(" · " + q.responsible, tx + lw, base); ctx.globalAlpha = 1; }
+    }
+    y += rh; ctx.beginPath(); ctx.moveTo(70, y); ctx.lineTo(W - 70, y); ctx.stroke(); shown++;
   }
-  if (shown < cues.length) { ctx.fillStyle = "rgba(255,255,255,.7)"; ctx.font = F(500, 34); ctx.fillText(`+ ${cues.length - shown} itens`, 70, y + 48); }
+  if (shown < cues.length) { ctx.fillStyle = "rgba(255,255,255,.7)"; ctx.font = F(500, 34); ctx.fillText(`+ ${cues.length - shown} ${cues.length - shown === 1 ? "item" : "itens"}`, 70, y + 48); }
 
   // rodapé
   if (state.org?.name) { ctx.fillStyle = "rgba(255,255,255,.75)"; ctx.font = F(600, 34); ctx.textAlign = "center"; ctx.fillText(fit(ctx, state.org.name, 900), W / 2, H - 70); ctx.textAlign = "left"; }
