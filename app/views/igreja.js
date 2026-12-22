@@ -26,9 +26,20 @@ const titles = async () => {
   return new Map((r.error ? [] : r.data || []).map((m) => [m.user_id, { title: m.church_title, rank: m.church_rank ?? null }]));
 };
 
-const eventRow = (e) => `<button class="li evt" data-ev="${e.id}"><span class="evdate"><b>${fDay(e.starts_at)}</b><small>${esc(fMon(e.starts_at))}</small></span>
-  <span class="grow" style="min-width:0"><span class="t ellipsis">${esc(e.title)}</span><span class="s">${e.kind ? `${esc(kindLabel(e.kind))} · ` : ""}${esc(fDateLong(e.starts_at).split(",")[0])} · ${fTime(e.starts_at)}${e.location ? ` · ${esc(e.location)}` : ""}</span></span>${icon("chevronRight")}</button>`;
 
+// Cartão do evento no calendário do Início. Membro comum só lê (sem abrir janela); quem administra a agenda ou lidera um time toca para abrir.
+const canOpenEvent = () => canEditAgenda() || state.leaderOf.size > 0;
+const eventCard = (e, ppl) => {
+  const open = canOpenEvent(), dir = e.director_id ? ppl.get(e.director_id)?.display_name : "";
+  const body = `<span class="evbar"></span><span class="evmain">
+    ${e.kind ? `<span class="evkind">${esc(kindLabel(e.kind))}</span>` : ""}
+    <span class="evtitle">${esc(e.title)}</span>
+    <span class="evmeta">${icon("clock")}${fTime(e.starts_at)}${e.ends_at ? ` – ${fTime(e.ends_at)}` : ""}</span>
+    ${e.location ? `<span class="evmeta">${icon("pin")}${esc(e.location)}</span>` : ""}
+    ${dir ? `<span class="evmeta">${icon("user")}Diretor: ${esc(dir)}</span>` : ""}
+    ${e.description ? `<span class="evdesc">${esc(e.description)}</span>` : ""}</span>${open ? icon("chevronRight", "chev") : ""}`;
+  return open ? `<button class="evcard" data-ev="${e.id}">${body}</button>` : `<div class="evcard">${body}</div>`;
+};
 export const EVENT_KINDS = { culto: "Culto", reuniao: "Reunião", cafe: "Café / confraternização", ensaio: "Ensaio", conferencia: "Conferência", outro: "Outro" };
 // Campos de cada tipo de evento (por enquanto só mostrar/esconder). Culto: todos. Os outros tipos entram aos poucos.
 const KIND_FIELDS = { culto: { teams: true, director: true } };
@@ -146,7 +157,7 @@ function homeCalendar(box, ppl, again, alive) {
     box.innerHTML = `<div class="card hcalbox"><div class="calhead"><button class="iconbtn" data-hm="-1" aria-label="Mês anterior">${icon("chevronLeft")}</button><b>${fMonthYear(month)}</b><button class="iconbtn" data-hm="1" aria-label="Próximo mês">${icon("chevronRight")}</button></div>
       <div class="hcal">${["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"].map((x, i) => `<div class="dow${i === 0 ? " sun" : ""}">${x}</div>`).join("")}${cells.join("")}</div></div>
       <p class="hday muted small">${esc(cap(fDateLong(selDay + "T15:00:00Z")))}</p>
-      ${dayEvs.length ? `<div class="list">${dayEvs.map(eventRow).join("")}</div>` : `<p class="muted small" style="margin:2px 2px 0">${evs.length ? "Nada neste dia." : "Nenhum evento neste mês."}</p>`}`;
+      ${dayEvs.length ? `<div class="evcards">${dayEvs.map((x) => eventCard(x, ppl)).join("")}</div>` : `<p class="muted small" style="margin:2px 2px 0">${evs.length ? "Nada neste dia." : "Nenhum evento neste mês."}</p>`}`;
     box.querySelectorAll("[data-hm]").forEach((b) => { b.onclick = () => { month.setMonth(month.getMonth() + Number(b.dataset.hm)); selDay = ymd(month); load(); }; });
     box.querySelectorAll("[data-hday]").forEach((b) => { b.onclick = () => { selDay = b.dataset.hday; paint(); }; });
   }

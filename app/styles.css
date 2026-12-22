@@ -1884,3 +1884,17 @@ label.li input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--a
 .sec .iconbtn { background: var(--accent); color: #fff; width: 36px; height: 36px; border-radius: 50%; box-shadow: var(--lift, none); }
 .sec .iconbtn:active { transform: scale(.94); }
 @media (min-width: 900px) { .hcal .hd { min-height: 84px; } }
+
+/* Cartão do evento (agenda do Início): título em destaque, sem janela para membro comum */
+.evcards { display: grid; gap: 10px; }
+.evcard { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; padding: 16px 16px 16px 0; border-radius: var(--r-card, 18px); color: var(--text); overflow: hidden;
+  background: linear-gradient(135deg, rgba(var(--accent-rgb), .20), rgba(var(--accent-rgb), .05) 70%), var(--surface); box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), .28); }
+button.evcard:active { transform: scale(.985); }
+.evcard .evbar { align-self: stretch; width: 5px; border-radius: 0 4px 4px 0; background: var(--accent); flex: none; }
+.evcard .evmain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.evcard .evkind { align-self: flex-start; font-size: 11.5px; font-weight: 700; letter-spacing: .02em; color: var(--accent-ink); background: rgba(var(--accent-rgb), .16); padding: 3px 10px; border-radius: 999px; }
+.evcard .evtitle { font-size: 21px; line-height: 1.2; font-weight: 800; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.evcard .evmeta { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+.evcard .evmeta svg { width: 16px; height: 16px; flex: none; color: var(--accent-ink); }
+.evcard .evdesc { font-size: 14px; color: var(--muted); line-height: 1.45; margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.evcard .chev { color: var(--dim); flex: none; }
