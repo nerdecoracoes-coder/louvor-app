@@ -1904,3 +1904,17 @@ button.evcard:active { transform: scale(.985); }
 .evcard .evart { flex: 0 0 calc(100% + 16px); margin-right: -16px; display: block; }
 .evcard .evart img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; background: rgba(var(--w), .06); }
 .evwrap { display: grid; gap: 8px; }
+
+/* Roteiro do culto: texto corrido com a hora à esquerda, sem cartões */
+.rtl { display: flex; flex-direction: column; margin: 6px 0 4px; }
+.rtl-i { display: flex; align-items: flex-start; gap: 14px; padding: 12px 0; text-align: left; width: 100%; color: var(--text); background: none; border: 0; border-bottom: 1px solid rgba(var(--w), .09); }
+.rtl-i:last-child { border-bottom: 0; }
+button.rtl-i:active { background: rgba(var(--w), .05); }
+.rtl-t { display: flex; flex-direction: column; min-width: 58px; }
+.rtl-t b { font-size: 16px; font-weight: 800; color: var(--accent-ink); font-variant-numeric: tabular-nums; }
+.rtl-t small { font-size: 11.5px; color: var(--dim); }
+.rtl-b { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rtl-n { font-size: 16px; font-weight: 700; line-height: 1.25; }
+.rtl-s { font-size: 13.5px; color: var(--muted); }
+.rtl-o { font-size: 13.5px; color: var(--muted); line-height: 1.4; margin-top: 2px; }
+.rtl-i .chev { color: var(--dim); align-self: center; flex: none; }

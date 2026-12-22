@@ -29,23 +29,31 @@ const titles = async () => {
 
 
 // Roteiro do culto: só o diretor escolhido para o evento cria e edita (o envio aos escalados vem depois).
-async function roteiroSheet(ev, after) {
+const hm = (t) => (t ? t.slice(0, 5) : "");
+const endOf = (c) => { if (!c.at_time) return ""; const [h, m] = c.at_time.split(":").map(Number), t = h * 60 + m + (c.duration_min || 0); return `${String(Math.floor(t / 60) % 24).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`; };
+async function roteiroSheet(ev, after, editing = false) {
   if (!ev) return;
   const r = await sb.from("church_event_cues").select("*").eq("event_id", ev.id).order("position");
   if (r.error) return toast(errMsg(r.error), "err");
   const cues = (r.data || []).sort((a, b) => (a.at_time || "99:99").localeCompare(b.at_time || "99:99") || a.position - b.position);
   const kindName = (k) => CUE_KINDS.find((x) => x[0] === k)?.[1] || "Outro";
+  const line = (c) => `<${editing ? "button" : "div"} class="rtl-i"${editing ? ` data-cue="${c.id}"` : ""}><span class="rtl-t"><b>${hm(c.at_time) || "–"}</b>${c.duration_min && c.at_time ? `<small>até ${endOf(c)}</small>` : ""}</span>
+    <span class="rtl-b"><span class="rtl-n">${esc(c.title)}</span><span class="rtl-s">${esc(kindName(c.kind))}${c.duration_min ? ` · ${c.duration_min} min` : ""}${c.responsible ? ` · ${esc(c.responsible)}` : ""}</span>${c.notes ? `<span class="rtl-o">${esc(c.notes)}</span>` : ""}</span>${editing ? icon("chevronRight", "chev") : ""}</${editing ? "button" : "div"}>`;
   const s = sheet(`<h3>Roteiro · ${esc(ev.title)}</h3><p class="small muted" style="margin-top:-6px">${esc(cap(fDateLong(ev.starts_at)))} às ${fTime(ev.starts_at)}. Só você, como diretor deste culto, vê e edita este roteiro por enquanto.</p>
-    ${cues.length ? `<div class="list" data-nosearch>${cues.map((c) => `<button class="li" data-cue="${c.id}"><span class="evdate"><b>${c.at_time ? c.at_time.slice(0, 5) : "–"}</b>${c.duration_min ? `<small>${c.duration_min} min</small>` : ""}</span><span class="grow" style="min-width:0"><span class="t ellipsis">${esc(c.title)}</span><span class="s">${esc(kindName(c.kind))}${c.responsible ? ` · ${esc(c.responsible)}` : ""}</span></span>${icon("chevronRight")}</button>`).join("")}</div>` : `<p class="muted">Nenhum item ainda. Toque em Adicionar item para começar.</p>`}
-    <button class="btn primary block mt" id="cadd">${icon("plus")} Adicionar item</button>`);
-  s.el.querySelector("#cadd").onclick = () => { s.close(); cueForm(ev, null, cues, () => roteiroSheet(ev, after), after); };
-  on(s.el, "click", "[data-cue]", (e, b) => { s.close(); cueForm(ev, cues.find((c) => c.id === b.dataset.cue), cues, () => roteiroSheet(ev, after), after); });
+    ${cues.length ? `${editing ? `<p class="small muted">Toque num item para editar ou excluir.</p>` : ""}<div class="rtl">${cues.map(line).join("")}</div>` : `<p class="muted">Nenhum item ainda. Toque em Novo item para começar.</p>`}
+    ${editing ? `<button class="btn primary block mt" id="cdone">${icon("check")} Concluir edição</button>`
+      : `<button class="btn primary block mt" id="cadd">${icon("plus")} Novo item</button>${cues.length ? `<button class="btn ghost block mt" id="cedit">${icon("edit")} Editar roteiro</button>` : ""}`}`);
+  const next = (ed) => { s.close(); roteiroSheet(ev, after, ed); };
+  s.el.querySelector("#cadd")?.addEventListener("click", () => { s.close(); cueForm(ev, null, cues, () => roteiroSheet(ev, after), after); });
+  s.el.querySelector("#cedit")?.addEventListener("click", () => next(true));
+  s.el.querySelector("#cdone")?.addEventListener("click", () => next(false));
+  on(s.el, "click", "[data-cue]", (e, b) => { s.close(); cueForm(ev, cues.find((c) => c.id === b.dataset.cue), cues, () => roteiroSheet(ev, after, true), after); });
 }
 function cueForm(ev, c, cues, back, after) {
   const s = sheet(`<h3>${c ? "Editar item" : "Novo item do roteiro"}</h3><form id="cf">
     <label class="field"><span>Título *</span><input name="title" required maxlength="120" placeholder="Ex.: Boas-vindas" value="${attr(c?.title || "")}"></label>
     <label class="field"><span>Tipo</span><select name="kind">${CUE_KINDS.map(([k, l]) => `<option value="${k}" ${(c?.kind || "outro") === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-    <div class="dt3"><fieldset class="of"><legend>Hora</legend><input type="time" name="at" value="${c?.at_time ? c.at_time.slice(0, 5) : ""}"></fieldset>
+    <div class="dt3"><fieldset class="of"><legend>Hora</legend><input type="time" name="at" value="${c ? hm(c.at_time) : cues.map(endOf).filter(Boolean).sort().pop() || ""}"></fieldset>
       <fieldset class="of"><legend>Duração (min)</legend><input type="number" name="dur" min="0" max="600" inputmode="numeric" value="${c?.duration_min ?? ""}"></fieldset></div>
     <label class="field"><span>Responsável</span><input name="resp" maxlength="120" placeholder="Quem conduz este momento" value="${attr(c?.responsible || "")}"></label>
     <label class="field"><span>Observações</span><textarea name="notes" maxlength="1000">${esc(c?.notes || "")}</textarea></label>
