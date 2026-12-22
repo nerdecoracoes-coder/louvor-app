@@ -58,14 +58,32 @@ export async function renderArt({ ev, cues, src }) {
   g.addColorStop(0, `rgba(5,10,25,${0.25 + extra})`); g.addColorStop(0.3, `rgba(5,10,25,${0.4 + extra})`); g.addColorStop(1, `rgba(5,10,25,${0.7 + extra * 0.5})`);
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
 
-  // logotipo da igreja
-  let y = 90;
+  // marca Somos (canto de cima): "Produzido por" + ícone + nome
+  const mark = await loadImg(new URL("../../icon-192.png", import.meta.url).href, false);
+  { ctx.font = F(500, 26); const lab = "Produzido por", lw = ctx.measureText(lab).width; ctx.font = F(800, 38); const nw = ctx.measureText("Somos").width;
+    const bw = lw + 18 + 52 + 12 + nw + 40, bx = W - 70 - bw, by = 62;
+    ctx.fillStyle = "rgba(255,255,255,.14)"; ctx.beginPath(); ctx.roundRect(bx, by, bw, 64, 32); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.8)"; ctx.font = F(500, 26); ctx.fillText(lab, bx + 20, by + 42);
+    const ix = bx + 20 + lw + 18;
+    if (mark) { ctx.save(); ctx.beginPath(); ctx.roundRect(ix, by + 6, 52, 52, 13); ctx.clip(); ctx.drawImage(mark, ix, by + 6, 52, 52); ctx.restore(); }
+    ctx.fillStyle = "#fff"; ctx.font = F(800, 38); ctx.fillText("Somos", ix + 52 + 12, by + 46); }
+
+  // igreja: logotipo (se cadastrado) e nome em destaque
+  let y = 190;
   const logo = state.org?.logo_url ? await loadImg(state.org.logo_url) : null;
+  let nx = 70;
   if (logo) {
     ctx.save(); ctx.beginPath(); ctx.arc(70 + 70, y + 70, 70, 0, Math.PI * 2); ctx.closePath(); ctx.fillStyle = "#fff"; ctx.fill(); ctx.clip();
     const s = Math.max(140 / logo.width, 140 / logo.height); ctx.drawImage(logo, 70 + 70 - (logo.width * s) / 2, y + 70 - (logo.height * s) / 2, logo.width * s, logo.height * s); ctx.restore();
-  } else if (state.org?.name) { ctx.fillStyle = "rgba(255,255,255,.9)"; ctx.font = F(700, 38); ctx.textBaseline = "alphabetic"; ctx.fillText(fit(ctx, state.org.name, 900), 70, y + 50); }
-  y += 150 + 130;
+    nx = 70 + 140 + 28;
+  }
+  if (state.org?.name) {
+    ctx.fillStyle = "#fff"; ctx.textBaseline = "alphabetic"; ctx.font = F(800, 56);
+    const nl = wrapLines(ctx, state.org.name, W - 70 - nx, 2), lh = 66, top = y + 70 - ((nl.length - 1) * lh) / 2 + 6;
+    nl.forEach((l, i) => ctx.fillText(l, nx, top + i * lh));
+    ctx.fillStyle = accent; ctx.beginPath(); ctx.roundRect(nx, top + (nl.length - 1) * lh + 34, 96, 7, 4); ctx.fill();
+  }
+  y += 140 + 120;
 
   // nome do culto
   ctx.fillStyle = "#fff"; ctx.textBaseline = "alphabetic"; ctx.font = F(800, 88);
@@ -88,7 +106,7 @@ export async function renderArt({ ev, cues, src }) {
 
   // roteiro
   ctx.fillStyle = "#fff"; ctx.font = F(800, 56); ctx.fillText("Roteiro", 70, y); y += 30;
-  const bottom = H - 170, n = Math.max(1, cues.length);
+  const bottom = H - 110, n = Math.max(1, cues.length);
   const timeW = (px) => (ctx.font = F(800, px), ctx.measureText("00:00").width + 36);
   const layout = (rowH) => {
     const px = Math.round(rowH * 0.46), tx = 70 + timeW(px);
@@ -124,8 +142,6 @@ export async function renderArt({ ev, cues, src }) {
   }
   if (shown < cues.length) { ctx.fillStyle = "rgba(255,255,255,.7)"; ctx.font = F(500, 34); ctx.fillText(`+ ${cues.length - shown} ${cues.length - shown === 1 ? "item" : "itens"}`, 70, y + 48); }
 
-  // rodapé
-  if (state.org?.name) { ctx.fillStyle = "rgba(255,255,255,.75)"; ctx.font = F(600, 34); ctx.textAlign = "center"; ctx.fillText(fit(ctx, state.org.name, 900), W / 2, H - 70); ctx.textAlign = "left"; }
   return c;
 }
 
