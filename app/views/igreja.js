@@ -37,7 +37,7 @@ async function recalcAfter(list, idx) {
   if (idx < 0 || !list[idx]?.at_time) return;
   let prev = endOf(list[idx]); const ups = [];
   for (const x of list.slice(idx + 1)) {
-    if (x.at_time && hm(x.at_time) !== prev) ups.push(sb.from("church_event_cues").update({ at_time: prev }).eq("id", x.id));
+    if (x.at_time && hm(x.at_time) !== prev) { ups.push(sb.from("church_event_cues").update({ at_time: prev }).eq("id", x.id)); x.at_time = prev; }
     prev = endOf({ at_time: prev, duration_min: x.duration_min });
   }
   for (const r of await Promise.all(ups)) if (r.error) throw r.error;
@@ -47,6 +47,7 @@ async function roteiroSheet(ev, after, editing = false) {
   const r = await sb.from("church_event_cues").select("*").eq("event_id", ev.id).order("position");
   if (r.error) return toast(errMsg(r.error), "err");
   const cues = (r.data || []).sort((a, b) => (a.at_time || "99:99").localeCompare(b.at_time || "99:99") || a.position - b.position);
+  await recalcAfter(cues, 0).catch(() => {});   // roteiro já existente com horários incoerentes é corrigido ao abrir
   const line = (c) => `<${editing ? "button" : "div"} class="rtl-i"${editing ? ` data-cue="${c.id}"` : ""}><span class="rtl-t"><b>${hm(c.at_time) || "–"}</b>${c.duration_min && c.at_time ? `<small>até ${endOf(c)}</small>` : ""}</span>
     <span class="rtl-b"><span class="rtl-n">${esc(c.title)}</span>${c.duration_min || c.responsible ? `<span class="rtl-s">${[c.duration_min ? `${c.duration_min} min` : "", c.responsible ? esc(c.responsible) : ""].filter(Boolean).join(" · ")}</span>` : ""}${c.notes ? `<span class="rtl-o">${esc(c.notes)}</span>` : ""}</span>${editing ? icon("chevronRight", "chev") : ""}</${editing ? "button" : "div"}>`;
   const s = sheet(`<h3>Roteiro · ${esc(ev.title)}</h3><p class="small muted" style="margin-top:-6px">${esc(cap(fDateLong(ev.starts_at)))} às ${fTime(ev.starts_at)}. Só você, como diretor deste culto, vê e edita este roteiro por enquanto.</p>
