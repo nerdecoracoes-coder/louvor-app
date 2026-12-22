@@ -110,6 +110,8 @@ export const canManageTeam = (teamId) => isAdmin() || state.leaderOf.has(teamId)
 export const viewAsLeader = (teamId) => state.leaderOf.has(teamId) || (isAdmin() && !state.myTeams.some((t) => t.id === teamId));
 export const isStaff = () => isAdmin() || state.leaderOf.size > 0;
 // Coordenador de agenda: escolhido pelo administrador; monta a agenda da igreja e os avisos gerais
+// Quem vê o diretor do culto: servos (de qualquer time), pastores, administradores, quem monta a agenda e os próprios diretores. Membro comum não vê.
+export const canSeeDirector = () => isAdmin() || canEditAgenda() || state.myTeams.length > 0 || !!state.access?.general_leader || !!state.isDirector;
 export const canEditAgenda = () => isAdmin() || !!state.agendaCoord;
 // Tipos de time. O repertório (músicas, player) é exclusivo dos tipos em REPERTOIRE_TYPES (igual ao banco: repertoire_types()).
 export const TEAM_TYPES = [["louvor", "Louvor"], ["multimidia", "Multimídia"], ["diaconal", "Diáconos"], ["infantil", "Ministério Infantil"], ["outro", "Outro"]];
@@ -489,7 +491,7 @@ function applyVerComo() {
   state.verComo = v;
   const mine = all ? (state.orgTeams || []).map((x) => ({ ...x, is_leader: v.tipo === "lider" })) : team ? [{ ...team, is_leader: v.tipo === "lider" }] : [];
   state.role = v.tipo === "admin" ? "admin" : "member";
-  state.myTeams = mine; state.leaderOf = new Set(mine.filter((x) => x.is_leader).map((x) => x.id)); state.agendaCoord = v.tipo === "agenda";
+  state.myTeams = mine; state.leaderOf = new Set(mine.filter((x) => x.is_leader).map((x) => x.id)); state.agendaCoord = v.tipo === "agenda"; state.isDirector = v.tipo === "diretor";
   const pastor = v.tipo === "pastor";   // liderança geral: sem administrar a igreja, com cuidado e pessoas
   state.access = { developer: false, admin: v.tipo === "admin", member: true, general_leader: pastor ? { actions: ["view", "create", "edit", "approve", "manage"] } : null, secretary: null,
     people: pastor ? ["people_view", "people_edit", "people_approve", "people_welcome"] : [], networks: [],
@@ -505,12 +507,12 @@ export async function selectOrg(orgId, persist = true) {
   const m = state.orgs.find((o) => o.org_id === orgId);
   state.org = m?.organizations || null;
   state.role = m?.role || null;
-  state.myTeams = []; state.leaderOf = new Set(); state.agendaCoord = false; state.access = null; state.mods = null; state.menu = null; state.verComo = null;
+  state.myTeams = []; state.leaderOf = new Set(); state.agendaCoord = false; state.isDirector = false; state.access = null; state.mods = null; state.menu = null; state.verComo = null;
   if (persist) try { localStorage.setItem("louvor.org", orgId || ""); } catch {}
   if (state.org) {
     // coluna nova: se a atualização do banco ainda não foi aplicada, segue sem ela
-    const ac = await sb.from("org_members").select("agenda_coordinator").eq("user_id", state.user.id).eq("org_id", state.org.id).maybeSingle();
-    state.agendaCoord = !ac.error && !!ac.data?.agenda_coordinator;
+    const ac = await sb.from("org_members").select("agenda_coordinator,worship_director").eq("user_id", state.user.id).eq("org_id", state.org.id).maybeSingle();
+    state.agendaCoord = !ac.error && !!ac.data?.agenda_coordinator; state.isDirector = !ac.error && !!ac.data?.worship_director;
     const t = await sb.from("team_members").select("team_id,is_leader,teams(*)").eq("user_id", state.user.id).eq("org_id", state.org.id);
     state.myTeams = (t.data || []).filter((x) => x.teams).map((x) => ({ ...x.teams, is_leader: x.is_leader })).sort((a, b) => a.name.localeCompare(b.name));
     state.leaderOf = new Set(state.myTeams.filter((x) => x.is_leader).map((x) => x.id));

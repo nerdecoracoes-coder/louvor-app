@@ -1,7 +1,7 @@
 // Página da igreja: avisos gerais, agenda da igreja, liderança, ministérios e aniversariantes.
 // Nada aqui vem das escalas dos times; cada time tem o seu próprio início.
 import { temaBanner } from "../lib/tema-anual.js";
-import { pickFile, uploadPublic, quickRow, hasRepertoire, sb, state, must, esc, attr, icon, avatar, fDateLong, fMonthYear, cap, fDay, fMon, fTime, fDate, people, personName, myName, isStaff, isAdmin, canEditAgenda, canManageTeam, sheet, toast, errMsg, busy, on, go, empty, spinner,
+import { pickFile, uploadPublic, quickRow, hasRepertoire, sb, state, must, esc, attr, icon, avatar, fDateLong, fMonthYear, cap, fDay, fMon, fTime, fDate, people, personName, myName, isStaff, isAdmin, canEditAgenda, canSeeDirector, canManageTeam, sheet, toast, errMsg, busy, on, go, empty, spinner,
   confirmDialog, fromLocal, ymd, teamBadge, teamTypeLabel, invalidatePeople } from "../core.js";
 import { noticeCard, openNotice, birthdaySection } from "./home.js";
 import { menuShow } from "../core.js";
@@ -30,7 +30,7 @@ const titles = async () => {
 // Cartão do evento no calendário do Início. Membro comum só lê (sem abrir janela); quem administra a agenda ou lidera um time toca para abrir.
 const canOpenEvent = () => canEditAgenda() || state.leaderOf.size > 0;
 const eventCard = (e, ppl) => {
-  const open = canOpenEvent(), dir = e.director_id ? ppl.get(e.director_id)?.display_name : "";
+  const open = canOpenEvent(), dir = e.director_id && canSeeDirector() ? ppl.get(e.director_id)?.display_name : "";
   const body = `${e.image_url ? `<span class="evart"><img src="${attr(e.image_url)}" alt="" loading="lazy"></span>` : ""}<span class="evbar"></span><span class="evmain">
     ${e.kind ? `<span class="evkind">${esc(kindLabel(e.kind))}</span>` : ""}
     <span class="evtitle">${esc(e.title)}</span>
@@ -56,7 +56,7 @@ async function openEvent(e, ppl, again) {
   const s = sheet(`<h3>${esc(e.title)}</h3>
     ${e.kind ? `<p><span class="tag soft">${esc(kindLabel(e.kind))}</span></p>` : ""}
     <p class="row gap-s muted">${icon("calendar")}${esc(fDateLong(e.starts_at))} às ${fTime(e.starts_at)}${e.ends_at ? ` até ${fTime(e.ends_at)}` : ""}</p>
-    ${e.director_id && ppl.get(e.director_id) ? `<p class="row gap-s muted">${icon("user")}Diretor do culto: ${esc(ppl.get(e.director_id).display_name)}</p>` : ""}
+    ${e.director_id && canSeeDirector() && ppl.get(e.director_id) ? `<p class="row gap-s muted">${icon("user")}Diretor do culto: ${esc(ppl.get(e.director_id).display_name)}</p>` : ""}
     ${e.location ? `<p class="row gap-s muted">${icon("pin")}${esc(e.location)}</p>` : ""}
     ${e.description ? `<p>${esc(e.description)}</p>` : ""}
     ${serv.length ? `<p class="small muted mt">Ministérios de serviço</p><div class="chips" style="flex-wrap:wrap">${serv.map((x) => `<span class="chip">${esc(x.teams?.name || "")}</span>`).join("")}</div>` : ""}
