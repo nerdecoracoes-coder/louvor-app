@@ -943,8 +943,18 @@ async function detail(el, id, tab = "det") {
       : `${changed ? `<b>O repertório mudou depois do envio à Multimídia.</b>` : "Este repertório ainda não foi enviado à Multimídia."}<div class="mt"><button class="btn primary sm" id="mmsend">${icon("share")} ${s.mm_sent_at ? "Reenviar à Multimídia" : "Enviar à Multimídia"}</button></div>`}</div>`;
   };
   // as vozes de cada um, por música (para o time todo) e o que cabe a mim
-  const voiceLine = (x) => { const parts = vocalU.map((u) => { const v = voicesOf(x, u); return v.length ? `${esc(personName(ppl, u).split(" ")[0])}: ${esc(vtxt(v))}` : ""; }).filter(Boolean); return parts.length ? `<div class="small muted" style="margin-top:3px">${icon("mic")} ${parts.join(" · ")}</div>` : ""; };
-  const mySongs = () => { if (!vocalU.includes(state.user.id) || !songs.length) return ""; const L = songs.map((x, i) => { const v = voicesOf(x, state.user.id); return v.length ? `<div>Música ${i + 1}: <b>${esc(vtxt(v))}</b></div>` : ""; }).filter(Boolean); return L.length ? `<div class="card small" style="margin-bottom:10px"><b>Sua voz em cada música</b><div style="margin-top:4px">${L.join("")}</div></div>` : ""; };
+  // vozes por música: resumo do que cabe a mim e, ao tocar, a lista de todos música por música
+  const mySongs = () => {
+    if (!vocalU.length || !songs.length) return "";
+    const mineV = vocalU.includes(state.user.id) ? songs.map((x, i) => { const v = voicesOf(x, state.user.id); return v.length ? `<div>Música ${i + 1}: <b>${esc(vtxt(v))}</b></div>` : ""; }).filter(Boolean) : [];
+    return `<div class="card small" style="margin-bottom:10px">${mineV.length ? `<b>Sua voz em cada música</b><div style="margin-top:4px">${mineV.join("")}</div>` : `<b>Vozes por música</b>`}
+      <button type="button" class="btn ghost sm block" style="margin-top:8px" data-vall>${icon("mic")} Ver as vozes de todos ${icon("chevronRight")}</button></div>`;
+  };
+  const allVoices = () => {
+    const sh = sheet(`<h3>Vozes por música</h3><div class="list" data-nosearch>${songs.map((x, i) => `<div class="li" style="flex-direction:column;align-items:flex-start;gap:4px"><b>${i + 1}. ${esc(x.title_snapshot)}</b>
+      ${vocalU.map((u) => { const v = voicesOf(x, u); return `<span class="small"><span class="muted">${esc(personName(ppl, u))}:</span> ${v.length ? esc(vtxt(v)) : `<span class="muted">sem voz marcada</span>`}</span>`; }).join("")}</div>`).join("")}</div>`, { wide: true });
+    return sh;
+  };
   const panes = {
     det: () => `${s.notes ? `<div class="notecard" role="note"><div class="nt">${icon("info")}<b>Observações</b></div><p>${linkify(s.notes)}</p></div>` : ""}${rehCard()}<div class="list">
         ${row("clock", "Horário", `${fTime(s.starts_at)}${s.ends_at ? "–" + fTime(s.ends_at) : ""}`)}
@@ -978,6 +988,7 @@ async function detail(el, id, tab = "det") {
   if (tab === "rot") scheduleExtras(el.querySelector("#extras"), s).catch((e) => console.warn(e));
   el.querySelectorAll("[data-pv]").forEach((b) => b.addEventListener("click", () => { try { localStorage.setItem(PVIEW_KEY, b.dataset.pv); } catch { /* ok */ } detail(el, id, tab); }));
   el.querySelectorAll("[data-dtab]").forEach((b) => b.addEventListener("click", () => detail(el, id, b.dataset.dtab)));
+  el.querySelector("[data-vall]")?.addEventListener("click", () => allVoices());
   el.querySelector("#whostudied")?.addEventListener("click", () => listeningSheet(s, songs, uniq));
   el.querySelector("#mmsend")?.addEventListener("click", async (e) => {
     const b = e.currentTarget; busy(b);
