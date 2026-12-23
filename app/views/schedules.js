@@ -861,23 +861,26 @@ export function songPicker(selected, done, { title = "Adicionar músicas", multi
 }
 
 // ---------------------------------------------------------------- detalhe
-async function detail(el, id, tab = "det") {
-  el.innerHTML = spinner();
-  const s = await must(sb.from("schedules").select("*,teams(*)").eq("id", id).maybeSingle());
+const DCACHE = new Map();   // dados já carregados da escala: trocar de aba reaproveita, sem buscar tudo de novo
+async function detail(el, id, tab = "det", reuse = false) {
+  const hit = reuse ? DCACHE.get(id) : null;
+  if (!hit) el.innerHTML = spinner();
+  const s = hit ? hit.s : await must(sb.from("schedules").select("*,teams(*)").eq("id", id).maybeSingle());
   if (!s) { el.innerHTML = empty("alert", "Escala não encontrada", "Ela pode ter sido excluída ou ainda é um rascunho."); return; }
   const showCues = roteiroOn(s.teams);
-  const stage = await loadStage(s.team_id);
-  const [assigns, songs, ppl, cues, rehs] = await Promise.all([
+  const stage = hit ? hit.stage : await loadStage(s.team_id);
+  const [assigns, songs, ppl, cues, rehs, vq] = hit ? hit.all : await Promise.all([
     must(sb.from("schedule_assignments").select("*").eq("schedule_id", id)),
     must(sb.from("schedule_songs").select("*,songs(id,status,current_project_id,cover_url,youtube_url,chords_url,bpm,duration_sec,song_key)").eq("schedule_id", id).order("position")),
     people(),
     showCues ? sb.from("schedule_cues").select("id").eq("schedule_id", id).then((r) => r.data || []) : Promise.resolve([]),
     sb.from("schedule_rehearsals").select("id,starts_at,notes").eq("schedule_id", id).order("starts_at").then((r) => r.data || []),
+    sb.from("schedule_song_voices").select("schedule_song_id,user_id,voices").eq("schedule_id", id),
   ]);
+  DCACHE.set(id, { s, stage, all: [assigns, songs, ppl, cues, rehs, vq] });
   const manage = canManageTeam(s.team_id);
   const mine = assigns.filter((a) => a.user_id === state.user.id);
   // vozes por música (Louvor); sem registro, vale a função antiga da pessoa em todas as músicas
-  const vq = await sb.from("schedule_song_voices").select("schedule_song_id,user_id,voices").eq("schedule_id", id);
   const vmap = new Map((vq.error ? [] : vq.data || []).map((x) => [`${x.schedule_song_id}:${x.user_id}`, x.voices || []]));
   const vname = Object.fromEntries(VOICES);
   const vocalU = [...new Set(assigns.filter((a) => isVocalRole(a.role_name)).map((a) => a.user_id))];
@@ -995,8 +998,8 @@ async function detail(el, id, tab = "det") {
   // a aba aberta fica no endereço: ao voltar de uma música (ou de qualquer tela) a escala reabre na mesma aba
   try { if (location.hash.split("?")[0] === `#/escala/${id}`) history.replaceState(history.state, "", `#/escala/${id}${tab !== "det" ? "?aba=" + tab : ""}`); } catch { /* ok */ }
   if (tab === "rot") scheduleExtras(el.querySelector("#extras"), s).catch((e) => console.warn(e));
-  el.querySelectorAll("[data-pv]").forEach((b) => b.addEventListener("click", () => { try { localStorage.setItem(PVIEW_KEY, b.dataset.pv); } catch { /* ok */ } detail(el, id, tab); }));
-  el.querySelectorAll("[data-dtab]").forEach((b) => b.addEventListener("click", () => detail(el, id, b.dataset.dtab)));
+  el.querySelectorAll("[data-pv]").forEach((b) => b.addEventListener("click", () => { try { localStorage.setItem(PVIEW_KEY, b.dataset.pv); } catch { /* ok */ } detail(el, id, tab, true); }));
+  el.querySelectorAll("[data-dtab]").forEach((b) => b.addEventListener("click", () => detail(el, id, b.dataset.dtab, true)));
   bindVoices();
   el.querySelector("#whostudied")?.addEventListener("click", () => listeningSheet(s, songs, uniq));
   el.querySelector("#mmsend")?.addEventListener("click", async (e) => {
@@ -1007,7 +1010,7 @@ async function detail(el, id, tab = "det") {
   });
   el.querySelectorAll("[data-goto]").forEach((b) => b.addEventListener("click", async () => {
     if (b.dataset.goto === "edit") return go(editHref().slice(1));
-    if (b.dataset.goto !== "pkg") return detail(el, id, b.dataset.goto);
+    if (b.dataset.goto !== "pkg") return detail(el, id, b.dataset.goto, true);
     busy(b);
     try { const n = await downloadPackage(s); toast(`Pacote gerado com ${n} ${n === 1 ? "música" : "músicas"}`); } catch (e) { toast(errMsg(e), "err"); }
     busy(b, false);
