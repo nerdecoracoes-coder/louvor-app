@@ -944,21 +944,23 @@ async function detail(el, id, tab = "det") {
   };
   // as vozes de cada um, por música (para o time todo) e o que cabe a mim
   // vozes por música: um cartão que passa de música em música (setas e arrastar de lado)
-  const voicePage = (x, i) => `<div class="vpg"><b class="vpt">${i + 1}. ${esc(x.title_snapshot)}</b>
+  const voicePage = (x, i) => `<div class="vpg"><div class="vtop"><span class="vcov">${x.songs?.cover_url ? `<img src="${attr(x.songs.cover_url)}" alt="">` : `<b>${i + 1}</b>`}</span><span class="grow" style="min-width:0"><span class="vpt">${esc(x.title_snapshot)}</span><small class="muted">${esc(x.artist_snapshot || "")}</small></span></div>
     ${vocalU.map((u) => { const v = voicesOf(x, u); return `<div class="vpl"><span class="grow ellipsis">${esc(personName(ppl, u))}</span><span class="${v.some((k) => k === "solista" || k === "ministro") ? "vpk" : "muted"}">${v.length ? esc(vtxt(v)) : "sem voz marcada"}</span></div>`; }).join("")}</div>`;
   const mySongs = () => {
     if (!vocalU.length || !songs.length) return "";
-    return `<div class="card vcard" id="vcard"><div class="vhead"><b>Sua voz em cada música</b><span class="vnav"><button type="button" class="iconbtn" data-vgo="-1" aria-label="Música anterior">${icon("chevronLeft")}</button><small id="vpos"></small><button type="button" class="iconbtn" data-vgo="1" aria-label="Próxima música">${icon("chevronRight")}</button></span></div><div id="vbody"></div></div>`;
+    return `<button type="button" class="menurow vmini" id="vopen">${icon("mic")}<span class="grow">Sua voz em cada música</span>${icon("chevronRight")}</button>
+      <div class="card vcard" id="vcard" hidden><div class="vhead"><button type="button" class="iconbtn" data-vgo="-1" aria-label="Música anterior">${icon("chevronLeft")}</button><small id="vpos"></small><button type="button" class="iconbtn" data-vgo="1" aria-label="Próxima música">${icon("chevronRight")}</button><button type="button" class="iconbtn" id="vclose" aria-label="Fechar">${icon("x")}</button></div><div id="vbody"></div></div>`;
   };
   const bindVoices = () => {
-    const box = el.querySelector("#vcard"); if (!box) return;
+    const box = el.querySelector("#vcard"), mini = el.querySelector("#vopen"); if (!box) return;
     let n = 0;
     const show = () => { box.querySelector("#vbody").innerHTML = voicePage(songs[n], n); box.querySelector("#vpos").textContent = `${n + 1}/${songs.length}`; box.querySelectorAll("[data-vgo]").forEach((b) => { b.style.visibility = songs.length < 2 ? "hidden" : "visible"; }); };
     const go1 = (d) => { n = (n + d + songs.length) % songs.length; show(); };
+    mini.addEventListener("click", () => { box.hidden = false; mini.hidden = true; show(); });
+    box.querySelector("#vclose").addEventListener("click", () => { box.hidden = true; mini.hidden = false; });
     box.querySelectorAll("[data-vgo]").forEach((b) => b.addEventListener("click", () => go1(Number(b.dataset.vgo))));
     let x0 = null; box.addEventListener("touchstart", (e) => { x0 = e.touches[0].clientX; }, { passive: true });
     box.addEventListener("touchend", (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 40 && songs.length > 1) go1(dx < 0 ? 1 : -1); }, { passive: true });
-    show();
   };
   // dentro do card da música: só solistas e ministros, em destaque
   const voiceLine = (x) => { const parts = vocalU.map((u) => { const v = voicesOf(x, u).filter((k) => k === "solista" || k === "ministro"); return v.length ? `<span class="vpk">${esc(personName(ppl, u).split(" ")[0])} · ${esc(vtxt(v))}</span>` : ""; }).filter(Boolean); return parts.length ? `<div class="small" style="margin-top:3px;display:flex;flex-wrap:wrap;gap:4px 12px">${parts.join("")}</div>` : ""; };
