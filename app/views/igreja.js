@@ -4,6 +4,7 @@ import { temaBanner } from "../lib/tema-anual.js";
 import { pickFile, uploadPublic, quickRow, hasRepertoire, sb, state, must, esc, attr, icon, avatar, fDateLong, fMonthYear, cap, fDay, fMon, fTime, fDate, people, personName, myName, isStaff, isAdmin, canEditAgenda, canSeeDirector, canManageTeam, sheet, toast, errMsg, busy, on, go, empty, spinner,
   confirmDialog, fromLocal, ymd, teamBadge, teamTypeLabel, invalidatePeople } from "../core.js";
 import { CUE_KINDS } from "./multimidia.js";
+import { waLink } from "../core.js";
 import { loadUploaded, currentArt, srcOf, renderArt, shareArt, pickArt } from "./roteiro-arte.js";
 import { noticeCard, openNotice, birthdaySection } from "./home.js";
 import { menuShow } from "../core.js";
@@ -60,6 +61,21 @@ async function roteiroSheet(ev, after) {
   s.el.querySelector("#cadd")?.addEventListener("click", () => { s.close(); cueForm(ev, null, cues, () => roteiroSheet(ev, after), after); });
   on(s.el, "click", "[data-cue]", (e, b) => { s.close(); cueForm(ev, cues.find((c) => c.id === b.dataset.cue), cues, () => roteiroSheet(ev, after), after); });
 }
+// Quem deve receber a arte: escalados de todos os ministérios, pastores e líderes (para montar o grupo no WhatsApp)
+async function recipientsSheet(ev) {
+  const r = await sb.rpc("roteiro_destinatarios", { p_event: ev.id });
+  if (r.error) return toast(errMsg(r.error), "err");
+  const list = r.data || [], withPhone = list.filter((x) => x.telefone), noPhone = list.length - withPhone.length;
+  const s = sheet(`<h3>Quem deve receber</h3>
+    <p class="small muted" style="margin-top:-6px">${list.length} ${list.length === 1 ? "pessoa" : "pessoas"}: escalados de todos os ministérios neste dia, pastores e líderes de ministério. Crie um grupo no WhatsApp com elas e use <b>Enviar pelo WhatsApp</b> uma vez. Quem não estiver no grupo, você chama pela conversa.</p>
+    ${list.length ? `<div class="list">${list.map((x) => `<div class="li"><span class="grow" style="min-width:0"><span class="t">${esc(x.nome)}</span><span class="s">${esc(x.detalhe || "")}${x.telefone ? ` · ${esc(x.telefone)}` : " · sem telefone cadastrado"}</span></span>${x.telefone ? `<a class="btn ghost sm" target="_blank" rel="noopener" href="${attr(waLink(x.telefone, `Olá, ${x.nome.split(" ")[0]}! Segue o roteiro do ${ev.title}.`))}">Abrir conversa</a>` : ""}</div>`).join("")}</div>
+    <button class="btn primary block mt" id="rcopy">${icon("copy")} Copiar os ${withPhone.length} números</button>${noPhone ? `<p class="small muted">${noPhone} sem telefone cadastrado.</p>` : ""}` : `<p class="muted">Ninguém encontrado ainda. Publique as escalas dos ministérios para este dia e tente de novo.</p>`}`);
+  s.el.querySelector("#rcopy")?.addEventListener("click", async () => {
+    const txt = withPhone.map((x) => `${x.nome}: ${x.telefone}`).join("\n");
+    try { await navigator.clipboard.writeText(txt); toast("Números copiados"); } catch { toast("Não foi possível copiar.", "err"); }
+  });
+}
+
 // Arte do roteiro: prévia, compartilhar, arte padrão da igreja e arte só deste culto
 async function artBox(s, ev, cues, after) {
   const box = s.el.querySelector("#artbox"); if (!box) return;
@@ -70,11 +86,13 @@ async function artBox(s, ev, cues, after) {
     const img = document.createElement("img"); img.className = "artprev"; img.alt = "Prévia da arte do roteiro"; img.src = canvas.toDataURL("image/jpeg", 0.8);
     box.innerHTML = `<p class="small muted" style="text-align:center">${cur.own ? "Arte personalizada deste culto" : cur.std ? "Arte padrão da igreja" : "Arte inicial do app (você ainda não escolheu uma padrão)"}</p>`;
     box.appendChild(img);
-    box.insertAdjacentHTML("beforeend", `<button class="btn primary block mt" id="ashare">${icon("share")} Compartilhar arte</button>
+    box.insertAdjacentHTML("beforeend", `<button class="btn primary block mt" id="ashare">${icon("share")} Enviar pelo WhatsApp</button>
+      <button class="btn ghost block mt" id="awho">${icon("users")} Quem deve receber</button>
       <button class="btn ghost block mt" id="astd">Escolher a arte padrão de todos os cultos</button>
       <button class="btn ghost block mt" id="aown">Personalizar só este culto</button>${cur.own ? `<button class="btn ghost block mt" id="aback">Voltar à arte padrão</button>` : ""}`);
     const reopen = () => { s.close(); roteiroSheet(ev, after); };
     box.querySelector("#ashare").onclick = () => shareArt(canvas, ev.title);
+    box.querySelector("#awho").onclick = () => recipientsSheet(ev);
     box.querySelector("#astd").onclick = () => pickArt({ title: "Arte padrão de todos os cultos", current: cur.std || cur.key, onPick: async (key) => {
       const r = await sb.from("church_roteiro_settings").upsert({ org_id: state.org.id, default_art: key, updated_at: new Date().toISOString() }, { onConflict: "org_id" }); if (r.error) return toast(errMsg(r.error), "err"); toast("Arte padrão definida"); reopen(); } });
     box.querySelector("#aown").onclick = () => pickArt({ title: "Arte só deste culto", current: cur.own || cur.key, onPick: async (key) => {
