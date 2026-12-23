@@ -1952,3 +1952,5 @@ button.rtl-i:active { background: rgba(var(--w), .05); }
 .vcard .vcov img{width:100%;height:100%;object-fit:cover}
 .vcard .vpt{display:block;font-size:20px;font-weight:800;line-height:1.2;margin:0 0 3px}
 .vcard .vpl{font-size:15px;padding:8px 0}
+.vcard{margin-bottom:18px;border:1.5px solid rgba(var(--accent-rgb),.55);box-shadow:0 8px 22px rgba(0,0,0,.28)}
+.vmini{margin-bottom:16px}
