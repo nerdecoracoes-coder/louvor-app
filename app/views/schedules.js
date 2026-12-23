@@ -909,7 +909,7 @@ async function detail(el, id, tab = "det") {
     const seen = new Map(), cells = [];
     for (const sl of stage.slots) { const list = byRid.get(sl.role_id) || [], i = seen.get(sl.role_id) || 0; if (i < list.length) { cells.push({ sl, a: list[i] }); seen.set(sl.role_id, i + 1); } }
     const used = new Set(cells.map((c) => c.a.id)), extra = assigns.filter((a) => !used.has(a.id));
-    return (cells.length ? stageHTML(cells.map((c) => c.sl), (sl) => { const c = cells.find((x) => x.sl.id === sl.id); return { name: c.a.role_name || "Função", who: { avatar: avatar(ppl.get(c.a.user_id), 54, false), label: personName(ppl, c.a.user_id).split(" ")[0] } }; }, { cls: "readonly" }) : `<div class="li muted small">Ninguém escalado nas posições do palco.</div>`)
+    return (cells.length ? stageHTML(cells.map((c) => c.sl), (sl) => { const c = cells.find((x) => x.sl.id === sl.id); return { name: (c.a.user_id === s.dm1_user ? "DM 1 · " : c.a.user_id === s.dm2_user ? "DM 2 · " : "") + (c.a.role_name || "Função"), who: { avatar: avatar(ppl.get(c.a.user_id), 54, false), label: personName(ppl, c.a.user_id).split(" ")[0] } }; }, { cls: "readonly" }) : `<div class="li muted small">Ninguém escalado nas posições do palco.</div>`)
       + (extra.length ? `<div class="sec"><h3>Fora do palco</h3></div><div class="list">${extra.map((a) => `<div class="li">${avatar(ppl.get(a.user_id), 40, false)}<span class="grow"><span class="t">${esc(personName(ppl, a.user_id))}</span><span class="s">${esc(a.role_name || "Sem função")}</span></span></div>`).join("")}</div>` : "");
   };
   const editHref = () => `#/escala/${id}/editar${{ par: "?aba=participantes", mus: "?aba=musicas", rot: "?aba=roteiro" }[tab] || ""}`;
