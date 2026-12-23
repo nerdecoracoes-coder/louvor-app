@@ -206,9 +206,9 @@ async function eventForm(again, ev = null, picked = [], day = null) {
       <div class="row gap-s" style="align-items:center"><img id="efartimg" alt="" ${art ? `src="${attr(art)}"` : "hidden"} style="width:96px;height:54px;object-fit:cover;border-radius:10px"><button type="button" class="btn ghost sm" id="efartpick">${icon("image")} <span id="efartlbl">${art ? "Trocar imagem" : "Escolher imagem"}</span></button><button type="button" class="btn ghost sm" id="efartdel" ${art ? "" : "hidden"}>Remover</button></div>
       <p class="small muted">Arte ou logotipo com o nome do evento. Aparece no cartão da agenda.</p></div>
     <div id="efdir" class="field"><span>Diretores do culto</span>
-      <div class="list" id="efdirsel" data-nosearch></div>
+      <div id="efdirsel" style="margin:6px 0 14px"></div>
       <input class="psearch" id="efdirq" type="search" placeholder="Buscar pessoa para adicionar" autocomplete="off" aria-label="Buscar diretor">
-      <div class="list" id="efdirres" data-nosearch hidden></div>
+      <div class="list" id="efdirres" data-nosearch hidden style="margin-top:8px"></div>
       <p class="small muted">Busque pelo nome e toque para adicionar. Pode ser qualquer pessoa da igreja.</p></div>
     <div class="dt3"><fieldset class="of"><legend>Data *</legend><input type="date" name="date" required value="${ev ? ymd(ev.starts_at) : day || ymd(new Date())}"></fieldset>
       <fieldset class="of"><legend>Início *</legend><input type="time" name="start" required value="${ev ? fTime(ev.starts_at) : "19:00"}"></fieldset>
@@ -225,7 +225,7 @@ async function eventForm(again, ev = null, picked = [], day = null) {
   const dirSel = new Set(curDirs), dirName = (id) => pp.get(id)?.display_name || "Pessoa";
   const paintDirs = () => {
     const box = q("#efdirsel"); if (!box) return;
-    box.innerHTML = dirSel.size ? [...dirSel].map((id) => `<div class="li">${icon("user")}<span class="grow">${esc(dirName(id))}</span>${dirSet.has(id) ? `<span class="tag soft">Diretor de culto</span>` : ""}<button type="button" class="iconbtn" data-dirrm="${id}" aria-label="Tirar ${attr(dirName(id))}">${icon("x")}</button></div>`).join("") : `<p class="small muted" style="margin:0">Nenhum diretor escolhido ainda.</p>`;
+    box.innerHTML = dirSel.size ? [...dirSel].map((id) => `<div class="row gap-s" style="align-items:center;padding:6px 0">${icon("user")}<span class="grow">${esc(dirName(id))}</span>${dirSet.has(id) ? `<span class="tag soft">Diretor de culto</span>` : ""}<button type="button" class="iconbtn" data-dirrm="${id}" aria-label="Tirar ${attr(dirName(id))}">${icon("x")}</button></div>`).join("") : `<p class="small muted" style="margin:0">Nenhum diretor escolhido ainda.</p>`;
     const t = (q("#efdirq").value || "").trim().toLowerCase(), res = q("#efdirres");
     const found = t ? dirOpts.filter((p) => !dirSel.has(p.id) && p.display_name.toLowerCase().includes(t)).slice(0, 8) : [];
     res.hidden = !t; res.innerHTML = found.length ? found.map((p) => `<button type="button" class="li" data-diradd="${p.id}"><span class="grow">${esc(p.display_name)}</span>${dirSet.has(p.id) ? `<span class="tag soft">Diretor de culto</span>` : ""}${icon("plus")}</button>`).join("") : `<p class="small muted" style="margin:0">Ninguém encontrado.</p>`;
