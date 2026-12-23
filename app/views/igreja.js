@@ -254,11 +254,17 @@ async function eventForm(again, ev = null, picked = [], day = null) {
       const now = new Set([...s.el.querySelectorAll("[data-team]")].filter((c) => c.checked).map((c) => c.dataset.team));
       const add = [...now].filter((t) => !sel.has(t)), del = [...sel].filter((t) => !now.has(t));
       const chosenDirs = kindFields(f.kind).director ? [...dirSel] : [];
+      let skipped = 0;
       for (const [di, date] of dates.entries()) {
         const st = fromLocal(date, f.start), en = f.end ? fromLocal(date, f.end) : null;
         const row = { title: f.title.trim(), kind: f.kind || null, image_url: art, director_id: chosenDirs[0] || null, description: f.description.trim() || null, location: f.location.trim() || null,
           starts_at: st, ends_at: en && en > st ? en : null };
         let id = ev && di === 0 ? ev.id : null;
+        // repetição: se já existe um evento igual (mesmo nome e horário) nessa data, não cria outro
+        if (!id && (ev || di > 0)) {
+          const dup = await sb.from("church_events").select("id").eq("org_id", state.org.id).eq("title", row.title).eq("starts_at", st).limit(1);
+          if (!dup.error && (dup.data || []).length) { skipped++; continue; }
+        }
         if (id) await must(sb.from("church_events").update(row).eq("id", id));
         else id = (await must(sb.from("church_events").insert({ ...row, org_id: state.org.id, created_by: state.user.id }).select("id").single())).id;
         { const have = (await sb.from("church_event_directors").select("user_id").eq("event_id", id)).data || [];
@@ -268,7 +274,7 @@ async function eventForm(again, ev = null, picked = [], day = null) {
         if (ev && di === 0) { if (del.length) await must(sb.from("church_event_teams").delete().eq("event_id", id).in("team_id", del)); if (add.length) await must(sb.from("church_event_teams").insert(add.map((t) => ({ event_id: id, team_id: t, org_id: state.org.id })))); }
         else if (now.size) await must(sb.from("church_event_teams").insert([...now].map((t) => ({ event_id: id, team_id: t, org_id: state.org.id }))));
       }
-      s.close(); toast(dates.length > 1 ? `${dates.length} eventos na agenda` : add.length ? `Evento salvo. ${add.length === 1 ? "O líder foi avisado" : "Os líderes foram avisados"}.` : ev ? "Evento atualizado" : "Evento na agenda"); again();
+      s.close(); toast(dates.length > 1 ? `${dates.length - skipped} eventos criados${skipped ? ` (${skipped} já existiam e foram mantidos)` : ""}` : add.length ? `Evento salvo. ${add.length === 1 ? "O líder foi avisado" : "Os líderes foram avisados"}.` : ev ? "Evento atualizado" : "Evento na agenda"); again();
     } catch (err) { toast(errMsg(err), "err"); busy(b, false); }
   };
 }
