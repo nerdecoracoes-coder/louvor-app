@@ -62,12 +62,11 @@ export async function renderArt({ ev, cues, src }) {
   const mark = await loadImg(new URL("../../icon-192.png", import.meta.url).href, false);
   { ctx.font = F(600, 30); const lab = "Produzido por", lw = ctx.measureText(lab).width; ctx.font = F(800, 54); const nw = ctx.measureText("Somos").width;
     const ih = 68, bh = 90, bw = 26 + lw + 18 + ih + 14 + nw + 30, bx = W - 70 - bw, by = 54;
-    ctx.save(); ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = 24; ctx.shadowOffsetY = 6;
-    ctx.fillStyle = "rgba(255,255,255,.95)"; ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, bh / 2); ctx.fill(); ctx.restore();
-    ctx.fillStyle = "#3b4256"; ctx.font = F(600, 30); ctx.fillText(lab, bx + 26, by + 56);
+    ctx.fillStyle = "rgba(255,255,255,.14)"; ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, bh / 2); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.font = F(500, 30); ctx.fillText(lab, bx + 26, by + 56);
     const ix = bx + 26 + lw + 18;
     if (mark) { ctx.save(); ctx.beginPath(); ctx.roundRect(ix, by + (bh - ih) / 2, ih, ih, 18); ctx.clip(); ctx.drawImage(mark, ix, by + (bh - ih) / 2, ih, ih); ctx.restore(); }
-    ctx.fillStyle = "#0e1424"; ctx.font = F(800, 54); ctx.fillText("Somos", ix + ih + 14, by + 63); }
+    ctx.fillStyle = "#fff"; ctx.font = F(800, 54); ctx.fillText("Somos", ix + ih + 14, by + 63); }
 
   // igreja: logotipo (se cadastrado) e nome em destaque
   let y = 215;
