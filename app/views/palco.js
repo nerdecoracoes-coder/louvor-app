@@ -60,7 +60,7 @@ export function stageHTML(slots, render, { cls = "" } = {}) {
       return `<div class="slot ${r.cls || ""}" data-sid="${s.id}" style="left:${Number(s.x)}%;top:${Number(s.y)}%;--k:${k.toFixed(3)};--aw:${artWidth(r.name)};z-index:${Math.round(Number(s.y))}" ${r.attrs || ""}>
         <span class="art" style="transform:rotate(${Number(s.rot) || 0}deg)">${instrumentArt(r.name)}</span>
         ${r.who ? `<span class="sface">${r.who.avatar}</span>` : ""}
-        <span class="slabel">${r.who ? `<b class="swho">${esc(r.who.label)}</b>` : ""}<small class="sname">${esc(r.name)}</small></span>
+        <span class="slabel">${r.who ? `<b class="swho">${esc(r.who.label)}</b>` : ""}${r.hideName ? "" : `<small class="sname">${esc(r.name)}</small>`}</span>
         ${r.tools || ""}</div>`;
     }).join("")}</div>`;
 }
