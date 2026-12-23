@@ -37,8 +37,12 @@ async function managedTeams() {
 
 // ---------------------------------------------------------------- editor
 const CP_KEY = "somos.copy";   // rascunho guardado enquanto a pessoa escolhe, no calendário, a escala a copiar
+// Vozes por música (Louvor): cada pessoa do vocal pode ter mais de uma função em cada música
+const VOICES = [["solista", "Solista"], ["ministro", "Ministro"], ["soprano", "Soprano"], ["contralto", "Contralto"], ["tenor", "Tenor"], ["volante", "Volante"]];
+const VOICE_OF_ROLE = { ministro: "ministro", soprano: "soprano", contralto: "contralto", tenor: "tenor", volante: "volante" };
+const isVocalRole = (name) => { const n = (name || "").trim().toLowerCase(); return n in VOICE_OF_ROLE || n.startsWith("vocal"); };
 const SONG_SEL = "*,songs(id,title,artist,song_key,bpm,status,source,current_project_id,cover_url)";
-const mapSongs = (rows) => rows.map((s) => ({ song_id: s.song_id, title: s.songs?.title || s.title_snapshot, artist: s.songs?.artist || s.artist_snapshot, song_key: s.song_key, notes: s.notes, version_id: s.version_id || null, version_name: s.version_name || null, bpm: s.bpm ?? null, removed: !s.song_id || s.songs?.status === "removed" }));
+const mapSongs = (rows) => rows.map((s) => ({ id: s.id, song_id: s.song_id, title: s.songs?.title || s.title_snapshot, artist: s.songs?.artist || s.artist_snapshot, song_key: s.song_key, notes: s.notes, version_id: s.version_id || null, version_name: s.version_name || null, bpm: s.bpm ?? null, removed: !s.song_id || s.songs?.status === "removed" }));
 const cpGet = () => { try { return JSON.parse(sessionStorage.getItem(CP_KEY) || "null"); } catch { return null; } };
 const cpSet = (v) => { try { v ? sessionStorage.setItem(CP_KEY, JSON.stringify(v)) : sessionStorage.removeItem(CP_KEY); return true; } catch { return false; } };
 
@@ -143,6 +147,12 @@ async function editor(el, scheduleId, teamId) {
   // "pedir confirmação" e "paleta de cores" dependem de colunas novas; sem elas (SQL ainda não aplicado) as opções ficam escondidas
   const hasExt = !(await sb.from("schedules").select("ask_confirmation,palettes").limit(1)).error;
   const rehQ = await sb.from("schedule_rehearsals").select("id,starts_at,notes").eq("schedule_id", scheduleId || "00000000-0000-0000-0000-000000000000").order("starts_at");
+  const hasVoz = !(await sb.from("schedule_song_voices").select("schedule_id").limit(1)).error && !(await sb.from("schedules").select("dm1_user").limit(1)).error;
+  f.dm1 = sched?.dm1_user || null; f.dm2 = sched?.dm2_user || null;
+  if (hasVoz && scheduleId) {
+    const vr = await sb.from("schedule_song_voices").select("schedule_song_id,user_id,voices").eq("schedule_id", scheduleId);
+    for (const x of vr.data || []) { const sg = f.songs.find((y) => y.id === x.schedule_song_id); if (sg) (sg.voices ||= {})[x.user_id] = x.voices || []; }
+  }
   const hasReh = !rehQ.error; // sem o SQL dos ensaios, a seção fica escondida
   const rehOrig = (rehQ.data || []).map((r) => r.id);
   f.rehs = (rehQ.data || []).map((r) => ({ id: r.id, date: ymd(r.starts_at), time: fTime(r.starts_at), notes: r.notes || "" }));
@@ -319,8 +329,11 @@ async function editor(el, scheduleId, teamId) {
     const bar = `<div class="pbar"><div class="seg" role="tablist"><button type="button" data-pview="lista" class="${f.pview === "lista" ? "on" : ""}">${icon("list")} Lista</button><button type="button" data-pview="palco" class="${f.pview === "palco" ? "on" : ""}">${icon("stage")} Palco</button></div>
       ${stage.presets.length ? `<button type="button" class="chip" id="presetbtn">${icon("layers")} ${presetName ? esc(presetName) : "Todas as posições"}</button>` : ""}</div>`;
     const head = `<div class="sec">${icon("users")}<h2>Participantes</h2><button class="more" id="addrole" title="Acrescentar função" aria-label="Acrescentar função">${icon("plus")} Função</button><button class="more" id="suggest">${icon("sparkle")} Sugerir escala</button></div>${bar}`;
-    if (f.pview === "palco") return head + stageView();
-    return head + `${teamRoles.length ? `<div class="rolelist">${teamRoles.map(cards).join("")}</div>` : `<div class="card">${empty("users", "Nenhum integrante com função neste time", `Defina as funções musicais dos integrantes em <a class="link" href="#/times/${f.team}/integrantes">Integrantes</a>.`)}</div>`}`;
+    const dmCard = () => { if (!hasVoz) return ""; const all = [...new Set([...f.picks.values()].flat())]; if (!all.length) return "";
+      const sel = (n, v) => `<label class="field" style="flex:1;min-width:150px"><span>${n === 1 ? "DM 1 · Diretor musical principal" : "DM 2 · Diretor musical auxiliar"}</span><select data-dm="${n}"><option value="">Escolher…</option>${all.filter((u) => u !== (n === 1 ? f.dm2 : f.dm1)).map((u) => `<option value="${u}" ${v === u ? "selected" : ""}>${esc(personName(ppl, u))}</option>`).join("")}</select></label>`;
+      return `<div class="card mb"><b>Direção musical</b><p class="small muted" style="margin:2px 0 8px">Escolha entre os escalados quem lidera a música neste culto.</p><div class="row gap wrap">${sel(1, f.dm1)}${sel(2, f.dm2)}</div></div>`; };
+    if (f.pview === "palco") return head + dmCard() + stageView();
+    return head + dmCard() + `${teamRoles.length ? `<div class="rolelist">${teamRoles.map(cards).join("")}</div>` : `<div class="card">${empty("users", "Nenhum integrante com função neste time", `Defina as funções musicais dos integrantes em <a class="link" href="#/times/${f.team}/integrantes">Integrantes</a>.`)}</div>`}`;
   }
 
   // ---- palco: cada posição recebe, na ordem, as pessoas escaladas na função dela
@@ -381,13 +394,31 @@ async function editor(el, scheduleId, teamId) {
     });
     s.el.querySelector("#clr")?.addEventListener("click", () => { const arr = [...(f.picks.get(roleId) || [])]; arr.splice(index, 1); f.picks.set(roleId, arr); s.close(); draw(); });
   }
+  // pessoas do vocal desta escala (com as funções antigas delas, que servem de ponto de partida em todas as músicas)
+  const vocalists = () => { const m = new Map(); for (const [rid, users] of f.picks) { const nm = roleLabel(rid); if (isVocalRole(nm)) for (const u of users) { if (!m.has(u)) m.set(u, []); m.get(u).push(nm.trim().toLowerCase()); } } return m; };
+  const effVoices = (sg, uid) => sg.voices?.[uid] ?? (vocalists().get(uid) || []).map((n) => VOICE_OF_ROLE[n]).filter(Boolean);
+  function vozSheet(i) {
+    const sg = f.songs[i]; if (!sg) return;
+    const people = [...vocalists().keys()];
+    const draw2 = () => `<h3>Vozes · ${esc(sg.title)}</h3><p class="small muted" style="margin-top:-6px">Marque o que cada pessoa faz <b>nesta música</b>. Pode marcar mais de uma função.</p>
+      ${i > 0 ? `<button type="button" class="btn ghost block mb" data-vprev>${icon("copy")} Copiar da música anterior</button>` : ""}
+      <div class="list" data-nosearch>${people.map((u) => { const cur = effVoices(sg, u); return `<div class="li" style="align-items:flex-start;flex-direction:column;gap:8px"><span class="row gap-s" style="align-items:center">${avatar(ppl.get(u), 34, false)}<b>${esc(personName(ppl, u))}</b></span>
+        <span class="row gap-s wrap">${VOICES.map(([k, l]) => `<button type="button" class="chip${cur.includes(k) ? " on" : ""}" data-v="${u}:${k}">${l}</button>`).join("")}</span></div>`; }).join("")}</div>
+      <button class="btn primary block mt" data-vdone>Concluir</button>`;
+    const sh = sheet(draw2(), { wide: true });
+    const redraw = () => { sh.el.innerHTML = `<div class="grab"></div>${draw2()}`; };
+    on(sh.el, "click", "[data-v]", (e, b) => { const [u, k] = b.dataset.v.split(":"); const cur = new Set(effVoices(sg, u)); cur.has(k) ? cur.delete(k) : cur.add(k); (sg.voices ||= {})[u] = VOICES.map(([x]) => x).filter((x) => cur.has(x)); redraw(); });
+    on(sh.el, "click", "[data-vprev]", () => { const pv = f.songs[i - 1]; sg.voices = {}; for (const u of people) sg.voices[u] = [...effVoices(pv, u)]; redraw(); });
+    on(sh.el, "click", "[data-vdone]", () => { sh.close(); draw(); });
+  }
   function tabSongs() {
     const bpmOf = (x) => x.bpm != null ? Number(x.bpm) : null;
     return `<div class="sec">${icon("music")}<h2>Músicas</h2><button class="more" id="addsong">${icon("plus")} Adicionar</button></div>
     ${f.songs.length > 1 ? `<p class="draghint">Para mudar a ordem, segure uma música por meio segundo e arraste.</p>` : ""}
     <div class="list" id="songs">${f.songs.length ? f.songs.map((s, i) => `<div class="li sli" data-i="${i}"><span class="dim small" style="width:18px">${i + 1}</span>
       <span class="grow" style="min-width:0"><span class="t ellipsis" style="display:block">${esc(s.title)}${s.removed ? ` <span class="tag gray">fora do repertório</span>` : ""}</span><span class="s">${esc(s.artist || "")}</span>
-        ${hasVer && !s.removed ? `<button type="button" class="vchip ${s.version_name ? "" : "none"}" data-ver="${i}" aria-label="Trocar a versão">${icon("layers")} ${s.version_name ? esc(s.version_name) : "Versão original"}${bpmOf(s) ? ` · ${bpmOf(s)} BPM` : ""}</button>` : ""}</span>
+        ${hasVer && !s.removed ? `<button type="button" class="vchip ${s.version_name ? "" : "none"}" data-ver="${i}" aria-label="Trocar a versão">${icon("layers")} ${s.version_name ? esc(s.version_name) : "Versão original"}${bpmOf(s) ? ` · ${bpmOf(s)} BPM` : ""}</button>` : ""}
+        ${hasVoz && vocalists().size ? `<button type="button" class="vchip" data-voz="${i}" aria-label="Vozes desta música">${icon("mic")} Vozes ${[...vocalists().keys()].filter((u) => effVoices(s, u).length).length}/${vocalists().size}</button>` : ""}</span>
       <button type="button" class="keybtn${s.song_key ? "" : " none"}" data-keybtn="${i}" aria-label="Trocar o tom">${s.song_key ? esc(s.song_key) : "Tom"}</button>
       <button class="iconbtn" data-rm="${i}" aria-label="Remover">${icon("x")}</button></div>`).join("") : `<div class="li muted small">Nenhuma música selecionada.</div>`}</div>`;
   }
@@ -510,6 +541,7 @@ async function editor(el, scheduleId, teamId) {
     if (["repeat", "until", "r_every", "r_unit"].includes(e.target.name)) { readForm(); if (repeatEvent(e, f.rep, f.date)) draw(); }
     if (["publish", "ask"].includes(e.target.name)) readForm();
     if (e.target.dataset.rf) { const r = f.rehs[Number(e.target.closest("[data-reh]").dataset.reh)]; if (r) r[e.target.dataset.rf] = e.target.value; }
+    if (e.target.dataset.dm) { f["dm" + e.target.dataset.dm] = e.target.value || null; draw(); return; }
     if (e.target.dataset.key !== undefined) f.songs[Number(e.target.dataset.key)].song_key = e.target.value.trim() || null;
   });
   el.addEventListener("input", (e) => { if (["title", "location", "notes"].includes(e.target.name)) readForm(); if (e.target.dataset.rf) { const r = f.rehs[Number(e.target.closest("[data-reh]").dataset.reh)]; if (r) r[e.target.dataset.rf] = e.target.value; } if (e.target.name === "notes") { autosize(e.target); const c = el.querySelector("#ncount"); if (c) c.textContent = `${e.target.value.length}/500`; } if (e.target.dataset.pdesc !== undefined) f.palettes[Number(e.target.dataset.pdesc)].desc = e.target.value; });
@@ -526,6 +558,7 @@ async function editor(el, scheduleId, teamId) {
     const t = e.target.closest("button, .pcard.pslot, .slot[data-sid]"); if (!t) return;
     if (t.dataset.etab) { readForm(); if (cueMount) { cueList = cueMount.read(); cueMount = null; } f.tab = t.dataset.etab; return draw(); }
     if (t.dataset.keybtn !== undefined) return keySheet(Number(t.dataset.keybtn));
+    if (t.dataset.voz !== undefined) return vozSheet(Number(t.dataset.voz));
     if (t.id === "rehadd") { readForm(); const last = f.rehs[f.rehs.length - 1]; f.rehs.push({ date: last?.date || f.date, time: last?.time || "18:00", notes: "" }); return draw(); }
     if (t.dataset.rhdel !== undefined) { f.rehs.splice(Number(t.dataset.rhdel), 1); return draw(); }
     if (t.id === "openpal") { readForm(); f.view = "palette"; draw(); return window.scrollTo(0, 0); }
@@ -720,6 +753,7 @@ async function editor(el, scheduleId, teamId) {
           const open = (evq.data || []).find((x) => !(linked.data || []).some((l) => l.church_event_id === x.id));
           if (open && await confirmDialog(`A igreja pediu escala para «${open.title}» neste dia e horário. Unificar esta escala com o pedido?`, "Unificar")) row.church_event_id = open.id;
         }
+        if (hasVoz) { const scaled = new Set([...f.picks.values()].flat()); row.dm1_user = scaled.has(f.dm1) ? f.dm1 : null; row.dm2_user = scaled.has(f.dm2) && f.dm2 !== f.dm1 ? f.dm2 : null; }
         if (hasExt) { row.ask_confirmation = f.ask; row.palettes = f.palettes.filter((p) => p.colors.length).map((p) => ({ desc: p.desc.trim(), colors: p.colors })); }
         let id = orig;
         // grava como rascunho primeiro e só publica no fim (as notificações saem com a escala completa)
@@ -749,9 +783,17 @@ async function editor(el, scheduleId, teamId) {
           if (cueList.length) await must(sb.from("schedule_cues").insert(cueRows(cueList, { id, org_id: state.org.id, team_id: f.team })));
         }
         await must(sb.from("schedule_songs").delete().eq("schedule_id", id));
-        if (f.songs.length) await must(sb.from("schedule_songs").insert(f.songs.map((s, i) => ({ schedule_id: id, org_id: state.org.id, team_id: f.team, song_id: s.removed ? null : s.song_id,
+        if (f.songs.length) {
+          const ins = await must(sb.from("schedule_songs").insert(f.songs.map((s, i) => ({ schedule_id: id, org_id: state.org.id, team_id: f.team, song_id: s.removed ? null : s.song_id,
           position: i, title_snapshot: s.title, artist_snapshot: s.artist || null, song_key: s.song_key || null, notes: s.notes || null,
-          ...(hasVer ? { version_id: s.version_id || null, version_name: s.version_name || null, bpm: s.bpm ?? null } : {}) }))));
+          ...(hasVer ? { version_id: s.version_id || null, version_name: s.version_name || null, bpm: s.bpm ?? null } : {}) }))).select("id,position"));
+          const vs = vocalists();
+          if (hasVoz && vs.size && Array.isArray(ins)) {
+            const rows = [];
+            for (const r of ins) { const sg = f.songs[r.position]; if (sg) for (const u of vs.keys()) rows.push({ schedule_song_id: r.id, user_id: u, schedule_id: id, org_id: state.org.id, team_id: f.team, voices: effVoices(sg, u) }); }
+            if (rows.length) await must(sb.from("schedule_song_voices").insert(rows));
+          }
+        }
         await must(sb.from("schedules").update({ status }).eq("id", id));
         created.push(id);
       }
