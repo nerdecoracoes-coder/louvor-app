@@ -60,16 +60,15 @@ export async function renderArt({ ev, cues, src }) {
 
   // marca Somos (canto de cima): "Produzido por" + ícone + nome
   const mark = await loadImg(new URL("../../icon-192.png", import.meta.url).href, false);
-  { ctx.font = F(500, 32); const lab = "Produzido por", lw = ctx.measureText(lab).width; ctx.font = F(800, 62); const nw = ctx.measureText("Somos").width;
-    const ih = 78, bh = 90, gap = 18, tw = lw + gap + ih + 14 + nw, bx = W - 70 - tw, by = 54;
+  { const ih = 78, bx = 70, by = 56;
     ctx.save(); ctx.shadowColor = "rgba(0,0,0,.45)"; ctx.shadowBlur = 14; ctx.shadowOffsetY = 2;
-    ctx.fillStyle = "rgba(255,255,255,.9)"; ctx.font = F(500, 32); ctx.fillText(lab, bx, by + 58);
-    const ix = bx + lw + gap;
-    if (mark) { ctx.save(); ctx.beginPath(); ctx.roundRect(ix, by + (bh - ih) / 2, ih, ih, 20); ctx.clip(); ctx.drawImage(mark, ix, by + (bh - ih) / 2, ih, ih); ctx.restore(); }
-    ctx.fillStyle = "#fff"; ctx.font = F(800, 62); ctx.fillText("Somos", ix + ih + 14, by + 68); ctx.restore(); }
+    ctx.fillStyle = "rgba(255,255,255,.9)"; ctx.font = F(500, 32); ctx.fillText("Produzido por", bx, by + 28);
+    const iy = by + 44;
+    if (mark) { ctx.save(); ctx.beginPath(); ctx.roundRect(bx, iy, ih, ih, 20); ctx.clip(); ctx.drawImage(mark, bx, iy, ih, ih); ctx.restore(); }
+    ctx.fillStyle = "#fff"; ctx.font = F(800, 62); ctx.fillText("Somos", bx + ih + 16, iy + 58); ctx.restore(); }
 
   // igreja: logotipo (se cadastrado) e nome em destaque
-  let y = 215;
+  let y = 250;
   const logo = state.org?.logo_url ? await loadImg(state.org.logo_url) : null;
   let nx = 70;
   if (logo) {
