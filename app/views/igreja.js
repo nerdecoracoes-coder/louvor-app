@@ -131,19 +131,28 @@ function cueForm(ev, c, cues, back, after) {
 }
 
 // Cartão do evento no calendário do Início. Membro comum só lê (sem abrir janela); quem administra a agenda ou lidera um time toca para abrir.
+// diretores do culto (pode haver vários); eventos antigos só têm o campo director_id
+const evDirs = (e) => (e.dirs && e.dirs.length ? e.dirs : e.director_id ? [e.director_id] : []);
+async function attachDirs(evs) {
+  if (!evs.length) return evs;
+  const r = await sb.from("church_event_directors").select("event_id,user_id").in("event_id", evs.map((e) => e.id));
+  const by = new Map(); for (const x of r.error ? [] : r.data || []) { if (!by.has(x.event_id)) by.set(x.event_id, []); by.get(x.event_id).push(x.user_id); }
+  for (const e of evs) e.dirs = by.get(e.id) || (e.director_id ? [e.director_id] : []);
+  return evs;
+}
 const canOpenEvent = () => canEditAgenda() || state.leaderOf.size > 0;
 const eventCard = (e, ppl, withCues) => {
-  const open = canOpenEvent(), dir = e.director_id && canSeeDirector() ? ppl.get(e.director_id)?.display_name : "";
+  const open = canOpenEvent(), dirs = canSeeDirector() ? evDirs(e).map((u) => ppl.get(u)?.display_name).filter(Boolean) : [];
   const body = `${e.image_url ? `<span class="evart"><img src="${attr(e.image_url)}" alt="" loading="lazy"></span>` : ""}<span class="evbar"></span><span class="evmain">
     ${e.kind ? `<span class="evkind">${esc(kindLabel(e.kind))}</span>` : ""}
     <span class="evtitle">${esc(e.title)}</span>
     <span class="evmeta">${icon("clock")}${fTime(e.starts_at)}${e.ends_at ? ` – ${fTime(e.ends_at)}` : ""}</span>
     ${e.location ? `<span class="evmeta">${icon("pin")}${esc(e.location)}</span>` : ""}
-    ${dir ? `<span class="evmeta">${icon("user")}Diretor: ${esc(dir)}</span>` : ""}
+    ${dirs.length ? `<span class="evmeta">${icon("user")}${dirs.length > 1 ? "Diretores" : "Diretor"}: ${esc(dirs.join(", "))}</span>` : ""}
     ${e.description ? `<span class="evdesc">${esc(e.description)}</span>` : ""}</span>${open ? icon("chevronRight", "chev") : ""}`;
   const card = open ? `<button class="evcard${e.image_url ? " hasart" : ""}" data-ev="${e.id}">${body}</button>` : `<div class="evcard${e.image_url ? " hasart" : ""}">${body}</div>`;
   // O botão do roteiro aparece só para o diretor escolhido para este culto
-  const mine = e.director_id && e.director_id === state.user?.id;
+  const mine = evDirs(e).includes(state.user?.id);
   return mine ? `<div class="evwrap">${card}<button class="btn primary block" data-roteiro="${e.id}">${icon("list")} ${withCues?.has(e.id) ? "Ver roteiro" : "Criar roteiro"}</button></div>` : card;
 };
 export const EVENT_KINDS = { culto: "Culto", reuniao: "Reunião", cafe: "Café / confraternização", ensaio: "Ensaio", conferencia: "Conferência", outro: "Outro" };
@@ -162,7 +171,7 @@ async function openEvent(e, ppl, again) {
   const s = sheet(`<h3>${esc(e.title)}</h3>
     ${e.kind ? `<p><span class="tag soft">${esc(kindLabel(e.kind))}</span></p>` : ""}
     <p class="row gap-s muted">${icon("calendar")}${esc(fDateLong(e.starts_at))} às ${fTime(e.starts_at)}${e.ends_at ? ` até ${fTime(e.ends_at)}` : ""}</p>
-    ${e.director_id && canSeeDirector() && ppl.get(e.director_id) ? `<p class="row gap-s muted">${icon("user")}Diretor do culto: ${esc(ppl.get(e.director_id).display_name)}</p>` : ""}
+    ${canSeeDirector() && evDirs(e).some((u) => ppl.get(u)) ? `<p class="row gap-s muted">${icon("user")}${evDirs(e).length > 1 ? "Diretores do culto" : "Diretor do culto"}: ${esc(evDirs(e).map((u) => ppl.get(u)?.display_name).filter(Boolean).join(", "))}</p>` : ""}
     ${e.location ? `<p class="row gap-s muted">${icon("pin")}${esc(e.location)}</p>` : ""}
     ${e.description ? `<p>${esc(e.description)}</p>` : ""}
     ${serv.length ? `<p class="small muted mt">Ministérios de serviço</p><div class="chips" style="flex-wrap:wrap">${serv.map((x) => `<span class="chip">${esc(x.teams?.name || "")}</span>`).join("")}</div>` : ""}
@@ -183,8 +192,9 @@ async function eventForm(again, ev = null, picked = [], day = null) {
   const sel = new Set(picked);
   let art = ev?.image_url || null;
   const dirIds = await sb.from("org_members").select("user_id").eq("org_id", state.org.id).eq("worship_director", true).then((r) => (r.error ? [] : (r.data || []).map((m) => m.user_id)));
-  const pp = dirIds.length || ev?.director_id ? await people() : new Map();
-  const dirOpts = [...new Set([...dirIds, ...(ev?.director_id ? [ev.director_id] : [])])].map((id) => pp.get(id)).filter(Boolean).sort((a, b) => a.display_name.localeCompare(b.display_name));
+  const curDirs = new Set(ev ? (ev.dirs ? evDirs(ev) : (await attachDirs([ev]), evDirs(ev))) : []);
+  const pp = dirIds.length || curDirs.size ? await people() : new Map();
+  const dirOpts = [...new Set([...dirIds, ...curDirs])].map((id) => pp.get(id)).filter(Boolean).sort((a, b) => a.display_name.localeCompare(b.display_name));
   const rep = newRepeat(), repBox = () => s.el.querySelector("#repbox"), curDate = () => s.el.querySelector("[name=date]").value || ymd(new Date());
   const s = sheet(`<h3>${ev ? "Editar evento" : "Novo evento da igreja"}</h3><form id="ef">
     <label class="field"><span>Tipo *</span><select name="kind" required><option value="">Escolha…</option>${Object.entries(EVENT_KINDS).map(([k, v]) => `<option value="${k}" ${ev?.kind === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
@@ -193,7 +203,7 @@ async function eventForm(again, ev = null, picked = [], day = null) {
     <div class="field" id="efart"><span>Arte do evento</span>
       <div class="row gap-s" style="align-items:center"><img id="efartimg" alt="" ${art ? `src="${attr(art)}"` : "hidden"} style="width:96px;height:54px;object-fit:cover;border-radius:10px"><button type="button" class="btn ghost sm" id="efartpick">${icon("image")} <span id="efartlbl">${art ? "Trocar imagem" : "Escolher imagem"}</span></button><button type="button" class="btn ghost sm" id="efartdel" ${art ? "" : "hidden"}>Remover</button></div>
       <p class="small muted">Arte ou logotipo com o nome do evento. Aparece no cartão da agenda.</p></div>
-    <div id="efdir"><label class="field"><span>Diretor do culto</span><select name="director"><option value="">${dirOpts.length ? "Escolha…" : "Nenhum diretor definido pelo administrador"}</option>${dirOpts.map((p) => `<option value="${p.id}" ${ev?.director_id === p.id ? "selected" : ""}>${esc(p.display_name)}</option>`).join("")}</select></label></div>
+    <div id="efdir" class="field"><span>Diretores do culto</span>${dirOpts.length ? `<div class="list" data-nosearch>${dirOpts.map((p) => `<label class="li"><input type="checkbox" data-dir="${p.id}" ${curDirs.has(p.id) ? "checked" : ""}><span class="grow">${esc(p.display_name)}</span></label>`).join("")}</div><p class="small muted">Marque um ou mais. Só quem o administrador definiu como diretor de culto aparece aqui.</p>` : `<p class="small muted">Nenhum diretor definido pelo administrador.</p>`}</div>
     <div class="dt3"><fieldset class="of"><legend>Data *</legend><input type="date" name="date" required value="${ev ? ymd(ev.starts_at) : day || ymd(new Date())}"></fieldset>
       <fieldset class="of"><legend>Início *</legend><input type="time" name="start" required value="${ev ? fTime(ev.starts_at) : "19:00"}"></fieldset>
       <fieldset class="of"><legend>Fim</legend><input type="time" name="end" value="${ev?.ends_at ? fTime(ev.ends_at) : ""}"></fieldset></div>
@@ -222,13 +232,18 @@ async function eventForm(again, ev = null, picked = [], day = null) {
       if (dates.length > 1 && !(await confirmDialog(ev ? `Salvar este evento e criar ${dates.length - 1} cópia(s), até ${fDate(dates[dates.length - 1] + "T12:00:00")}?` : `Criar ${dates.length} eventos, de ${fDate(dates[0] + "T12:00:00")} a ${fDate(dates[dates.length - 1] + "T12:00:00")}?`, "Criar"))) { busy(b, false); return; }
       const now = new Set([...s.el.querySelectorAll("[data-team]")].filter((c) => c.checked).map((c) => c.dataset.team));
       const add = [...now].filter((t) => !sel.has(t)), del = [...sel].filter((t) => !now.has(t));
+      const chosenDirs = kindFields(f.kind).director ? [...s.el.querySelectorAll("[data-dir]")].filter((c) => c.checked).map((c) => c.dataset.dir) : [];
       for (const [di, date] of dates.entries()) {
         const st = fromLocal(date, f.start), en = f.end ? fromLocal(date, f.end) : null;
-        const row = { title: f.title.trim(), kind: f.kind || null, image_url: art, director_id: kindFields(f.kind).director && f.director ? f.director : null, description: f.description.trim() || null, location: f.location.trim() || null,
+        const row = { title: f.title.trim(), kind: f.kind || null, image_url: art, director_id: chosenDirs[0] || null, description: f.description.trim() || null, location: f.location.trim() || null,
           starts_at: st, ends_at: en && en > st ? en : null };
         let id = ev && di === 0 ? ev.id : null;
         if (id) await must(sb.from("church_events").update(row).eq("id", id));
         else id = (await must(sb.from("church_events").insert({ ...row, org_id: state.org.id, created_by: state.user.id }).select("id").single())).id;
+        { const have = (await sb.from("church_event_directors").select("user_id").eq("event_id", id)).data || [];
+          const gone = have.map((x) => x.user_id).filter((u) => !chosenDirs.includes(u)), fresh = chosenDirs.filter((u) => !have.some((x) => x.user_id === u));
+          if (gone.length) await must(sb.from("church_event_directors").delete().eq("event_id", id).in("user_id", gone));
+          if (fresh.length) await must(sb.from("church_event_directors").insert(fresh.map((u) => ({ event_id: id, user_id: u, org_id: state.org.id })))); }
         if (ev && di === 0) { if (del.length) await must(sb.from("church_event_teams").delete().eq("event_id", id).in("team_id", del)); if (add.length) await must(sb.from("church_event_teams").insert(add.map((t) => ({ event_id: id, team_id: t, org_id: state.org.id })))); }
         else if (now.size) await must(sb.from("church_event_teams").insert([...now].map((t) => ({ event_id: id, team_id: t, org_id: state.org.id }))));
       }
@@ -256,7 +271,8 @@ function homeCalendar(box, ppl, again, alive) {
     const r = await sb.from("church_events").select("*").eq("org_id", state.org.id).gte("starts_at", new Date(y, m, 1).toISOString()).lt("starts_at", new Date(y, m + 1, 1).toISOString()).order("starts_at");
     if (my !== seq || !alive()) return;
     evs = r.error ? [] : r.data || [];
-    const mine = evs.filter((e) => e.director_id && e.director_id === state.user?.id).map((e) => e.id);
+    await attachDirs(evs); if (my !== seq || !alive()) return;
+    const mine = evs.filter((e) => evDirs(e).includes(state.user?.id)).map((e) => e.id);
     withCues = new Set(); if (mine.length) { const c = await sb.from("church_event_cues").select("event_id").in("event_id", mine); if (my !== seq || !alive()) return; for (const x of c.error ? [] : c.data || []) withCues.add(x.event_id); }
     paint();
   }
