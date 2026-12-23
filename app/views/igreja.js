@@ -155,7 +155,7 @@ const eventCard = (e, ppl, withCues) => {
   const mine = evDirs(e).includes(state.user?.id);
   return mine ? `<div class="evwrap">${card}<button class="btn primary block" data-roteiro="${e.id}">${icon("list")} ${withCues?.has(e.id) ? "Ver roteiro" : "Criar roteiro"}</button></div>` : card;
 };
-export const EVENT_KINDS = { culto: "Culto", reuniao: "Reunião", cafe: "Café / confraternização", ensaio: "Ensaio", conferencia: "Conferência", outro: "Outro" };
+export const EVENT_KINDS = { culto: "Culto", reuniao: "Reunião", cafe: "Café / confraternização", ensaio: "Ensaio", estudo: "Estudo", conferencia: "Conferência", outro: "Outro" };
 // Campos de cada tipo de evento (por enquanto só mostrar/esconder). Culto: todos. Os outros tipos entram aos poucos.
 const KIND_FIELDS = { culto: { teams: true, director: true } };
 const kindFields = (k) => ({ teams: true, director: false, ...(KIND_FIELDS[k] || {}) });
