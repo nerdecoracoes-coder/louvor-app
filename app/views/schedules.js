@@ -1088,14 +1088,27 @@ async function calendar(el, scope) {
     const sts = new Map(), started = new Set(), miss = new Map();
     if (tid && evs.length) {
       const ids = evs.map((e) => e.id);
-      const [as, ss, stg] = await once("stat", () => Promise.all([sb.from("schedule_assignments").select("schedule_id,role_id").in("schedule_id", ids), sb.from("schedule_songs").select("schedule_id").in("schedule_id", ids), loadStage(tid)]));
+      const [as, ss, stg, vsv] = await once("stat", () => Promise.all([sb.from("schedule_assignments").select("schedule_id,role_id,user_id,role_name").in("schedule_id", ids), sb.from("schedule_songs").select("id,schedule_id").in("schedule_id", ids), loadStage(tid), sb.from("schedule_song_voices").select("schedule_song_id,user_id,voices").in("schedule_id", ids)]));
+      const isLouvor = state.orgTeams.find((t) => t.id === tid)?.team_type === "louvor";
+      const vrows = new Map((vsv?.data || []).map((x) => [`${x.schedule_song_id}:${x.user_id}`, x.voices || []]));
       const need = [...new Set((stg.slots || []).map((x) => x.role_id).filter(Boolean))], needSongs = teamHasRepertoire(state.orgTeams.find((t) => t.id === tid));
       for (const e of evs) {
         const mine = (as.data || []).filter((a) => a.schedule_id === e.id), roles = new Set(mine.map((a) => a.role_id)), hasSongs = (ss.data || []).some((x) => x.schedule_id === e.id);
         if (mine.length || hasSongs) started.add(e.id);   // escala vazia (ninguém escalado, sem músicas) ainda não começou a ser montada
         const people_ok = mine.length > 0 && need.every((r) => roles.has(r)), songs_ok = !needSongs || hasSongs;
-        sts.set(e.id, e.status === "published" && people_ok && songs_ok ? "ok" : "warn");
-        miss.set(e.id, { people: !people_ok, songs: !songs_ok });   // o que falta: aparece em vermelho no cartão amarelo
+        // Louvor: precisa de DM 1 e de voz marcada para cada vocalista em cada música
+        let dm_miss = false, voice_miss = false;
+        if (isLouvor && !vsv?.error) {
+          dm_miss = !e.dm1_user;
+          const vocal = [...new Set(mine.filter((a) => isVocalRole(a.role_name)).map((a) => a.user_id))];
+          for (const sg of (ss.data || []).filter((x) => x.schedule_id === e.id)) for (const u of vocal) {
+            const k = `${sg.id}:${u}`;
+            const ok = vrows.has(k) ? vrows.get(k).length > 0 : mine.some((a) => a.user_id === u && VOICE_OF_ROLE[(a.role_name || "").trim().toLowerCase()]);
+            if (!ok) voice_miss = true;
+          }
+        }
+        sts.set(e.id, e.status === "published" && people_ok && songs_ok && !dm_miss && !voice_miss ? "ok" : "warn");
+        miss.set(e.id, { people: !people_ok, songs: !songs_ok, dm: dm_miss, voices: voice_miss });   // o que falta: aparece em vermelho no cartão amarelo
       }
     }
     // pedido da agenda só é atendido quando a escala ligada a ele já foi começada.
