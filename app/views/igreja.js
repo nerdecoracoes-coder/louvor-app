@@ -205,7 +205,11 @@ async function eventForm(again, ev = null, picked = [], day = null) {
     <div class="field" id="efart"><span>Arte do evento</span>
       <div class="row gap-s" style="align-items:center"><img id="efartimg" alt="" ${art ? `src="${attr(art)}"` : "hidden"} style="width:96px;height:54px;object-fit:cover;border-radius:10px"><button type="button" class="btn ghost sm" id="efartpick">${icon("image")} <span id="efartlbl">${art ? "Trocar imagem" : "Escolher imagem"}</span></button><button type="button" class="btn ghost sm" id="efartdel" ${art ? "" : "hidden"}>Remover</button></div>
       <p class="small muted">Arte ou logotipo com o nome do evento. Aparece no cartão da agenda.</p></div>
-    <div id="efdir" class="field"><span>Diretores do culto</span>${dirOpts.length ? `<input class="psearch" id="efdirq" type="search" placeholder="Buscar pelo nome" autocomplete="off" aria-label="Buscar diretor"><div class="list" id="efdirl" data-nosearch style="max-height:240px;overflow:auto">${dirOpts.map((p) => `<label class="li" data-n="${attr(p.display_name.toLowerCase())}"><input type="checkbox" data-dir="${p.id}" ${curDirs.has(p.id) ? "checked" : ""}><span class="grow">${esc(p.display_name)}</span>${dirSet.has(p.id) ? `<span class="tag soft">Diretor de culto</span>` : ""}</label>`).join("")}</div><p class="small muted">Marque um ou mais. Pode ser qualquer pessoa da igreja.</p>` : `<p class="small muted">Nenhuma pessoa encontrada.</p>`}</div>
+    <div id="efdir" class="field"><span>Diretores do culto</span>
+      <div class="list" id="efdirsel" data-nosearch></div>
+      <input class="psearch" id="efdirq" type="search" placeholder="Buscar pessoa para adicionar" autocomplete="off" aria-label="Buscar diretor">
+      <div class="list" id="efdirres" data-nosearch hidden></div>
+      <p class="small muted">Busque pelo nome e toque para adicionar. Pode ser qualquer pessoa da igreja.</p></div>
     <div class="dt3"><fieldset class="of"><legend>Data *</legend><input type="date" name="date" required value="${ev ? ymd(ev.starts_at) : day || ymd(new Date())}"></fieldset>
       <fieldset class="of"><legend>Início *</legend><input type="time" name="start" required value="${ev ? fTime(ev.starts_at) : "19:00"}"></fieldset>
       <fieldset class="of"><legend>Fim</legend><input type="time" name="end" value="${ev?.ends_at ? fTime(ev.ends_at) : ""}"></fieldset></div>
@@ -218,7 +222,21 @@ async function eventForm(again, ev = null, picked = [], day = null) {
   const applyKind = () => { const k = s.el.querySelector("[name=kind]").value; s.el.querySelector("#efrest").hidden = !k && !ev; s.el.querySelector("#efteams").hidden = !kindFields(k).teams; s.el.querySelector("#efdir").hidden = !kindFields(k).director; };
   applyKind();
   const q = (x) => s.el.querySelector(x), showArt = () => { q("#efartimg").hidden = !art; if (art) q("#efartimg").src = art; q("#efartlbl").textContent = art ? "Trocar imagem" : "Escolher imagem"; q("#efartdel").hidden = !art; };
-  q("#efdirq")?.addEventListener("input", (e) => { const t = e.target.value.trim().toLowerCase(); s.el.querySelectorAll("#efdirl [data-n]").forEach((l) => { l.hidden = !!t && !l.dataset.n.includes(t); }); });
+  const dirSel = new Set(curDirs), dirName = (id) => pp.get(id)?.display_name || "Pessoa";
+  const paintDirs = () => {
+    const box = q("#efdirsel"); if (!box) return;
+    box.innerHTML = dirSel.size ? [...dirSel].map((id) => `<div class="li">${icon("user")}<span class="grow">${esc(dirName(id))}</span>${dirSet.has(id) ? `<span class="tag soft">Diretor de culto</span>` : ""}<button type="button" class="iconbtn" data-dirrm="${id}" aria-label="Tirar ${attr(dirName(id))}">${icon("x")}</button></div>`).join("") : `<p class="small muted" style="margin:0">Nenhum diretor escolhido ainda.</p>`;
+    const t = (q("#efdirq").value || "").trim().toLowerCase(), res = q("#efdirres");
+    const found = t ? dirOpts.filter((p) => !dirSel.has(p.id) && p.display_name.toLowerCase().includes(t)).slice(0, 8) : [];
+    res.hidden = !t; res.innerHTML = found.length ? found.map((p) => `<button type="button" class="li" data-diradd="${p.id}"><span class="grow">${esc(p.display_name)}</span>${dirSet.has(p.id) ? `<span class="tag soft">Diretor de culto</span>` : ""}${icon("plus")}</button>`).join("") : `<p class="small muted" style="margin:0">Ninguém encontrado.</p>`;
+  };
+  q("#efdirq")?.addEventListener("input", paintDirs);
+  s.el.addEventListener("click", (e) => {
+    const r = e.target.closest("[data-dirrm]"), a = e.target.closest("[data-diradd]");
+    if (r) { dirSel.delete(r.dataset.dirrm); paintDirs(); }
+    if (a) { dirSel.add(a.dataset.diradd); q("#efdirq").value = ""; paintDirs(); q("#efdirq").focus(); }
+  });
+  paintDirs();
   q("#efartpick").onclick = async () => { const f = await pickFile("image/*"); if (!f) return; const b = q("#efartpick"); busy(b); try { art = await uploadPublic(`announcements/${state.org.id}/eventos`, f); showArt(); } catch (err) { toast(errMsg(err), "err"); } busy(b, false); };
   q("#efartdel").onclick = () => { art = null; showArt(); };
   const redraw = () => { const d = curDate(); repBox().innerHTML = repeatFields(rep, d, "eventos", ev ? "A primeira é este evento; os demais são cópias dele" : "Todos com o mesmo nome, horário e local"); };
@@ -235,7 +253,7 @@ async function eventForm(again, ev = null, picked = [], day = null) {
       if (dates.length > 1 && !(await confirmDialog(ev ? `Salvar este evento e criar ${dates.length - 1} cópia(s), até ${fDate(dates[dates.length - 1] + "T12:00:00")}?` : `Criar ${dates.length} eventos, de ${fDate(dates[0] + "T12:00:00")} a ${fDate(dates[dates.length - 1] + "T12:00:00")}?`, "Criar"))) { busy(b, false); return; }
       const now = new Set([...s.el.querySelectorAll("[data-team]")].filter((c) => c.checked).map((c) => c.dataset.team));
       const add = [...now].filter((t) => !sel.has(t)), del = [...sel].filter((t) => !now.has(t));
-      const chosenDirs = kindFields(f.kind).director ? [...s.el.querySelectorAll("[data-dir]")].filter((c) => c.checked).map((c) => c.dataset.dir) : [];
+      const chosenDirs = kindFields(f.kind).director ? [...dirSel] : [];
       for (const [di, date] of dates.entries()) {
         const st = fromLocal(date, f.start), en = f.end ? fromLocal(date, f.end) : null;
         const row = { title: f.title.trim(), kind: f.kind || null, image_url: art, director_id: chosenDirs[0] || null, description: f.description.trim() || null, location: f.location.trim() || null,
