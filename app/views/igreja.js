@@ -253,12 +253,17 @@ async function eventForm(again, ev = null, picked = [], day = null) {
       if (dates.length > 1 && !(await confirmDialog(ev ? `Salvar este evento e criar ${dates.length - 1} cópia(s), até ${fDate(dates[dates.length - 1] + "T12:00:00")}?` : `Criar ${dates.length} eventos, de ${fDate(dates[0] + "T12:00:00")} a ${fDate(dates[dates.length - 1] + "T12:00:00")}?`, "Criar"))) { busy(b, false); return; }
       // evento que se repete: pergunta se a mudança vale também para as cópias seguintes (mesmo nome e horário)
       let sibs = [];
-      if (ev && dates.length === 1) {
+      // só conta mudança "da série" (nome, tipo, arte, descrição, local, dia, horário, ministérios); diretor e roteiro são de cada evento
+      const nowT = new Set([...s.el.querySelectorAll("[data-team]")].filter((c) => c.checked).map((c) => c.dataset.team));
+      const seriesChanged = ev && (f.title.trim() !== ev.title || (f.kind || null) !== (ev.kind || null) || (art || null) !== (ev.image_url || null) || (f.description.trim() || null) !== (ev.description || null)
+        || (f.location.trim() || null) !== (ev.location || null) || f.date !== ymd(ev.starts_at) || f.start !== fTime(ev.starts_at) || (f.end || "") !== (ev.ends_at ? fTime(ev.ends_at) : "")
+        || [...nowT].some((t) => !sel.has(t)) || [...sel].some((t) => !nowT.has(t)));
+      if (ev && dates.length === 1 && seriesChanged) {
         const q2 = await sb.from("church_events").select("id,starts_at,ends_at").eq("org_id", state.org.id).eq("title", ev.title).gt("starts_at", ev.starts_at).order("starts_at").limit(300);
         sibs = (q2.error ? [] : q2.data || []).filter((x) => fTime(x.starts_at) === fTime(ev.starts_at));
         if (sibs.length) {
           const pick = await new Promise((res) => {
-            const sh = sheet(`<h3>Editar também as cópias?</h3><p class="muted">Este evento se repete: existem mais ${sibs.length} com o mesmo nome e horário, até ${fDate(sibs[sibs.length - 1].starts_at)}.</p>
+            const sh = sheet(`<h3>Editar também as cópias?</h3><p class="muted">Este evento se repete: existem mais ${sibs.length} com o mesmo nome e horário, até ${fDate(sibs[sibs.length - 1].starts_at)}. A mudança de nome, dia, horário, local ou ministérios vale para todos? (Diretores e roteiro continuam sendo de cada evento.)</p>
               <div class="col gap-s mt"><button type="button" class="btn primary block" data-ap="all">Este e os próximos ${sibs.length}</button><button type="button" class="btn ghost block" data-ap="one">Só este evento</button><button type="button" class="btn ghost block" data-ap="no">Cancelar</button></div>`, { onClose: () => res("no") });
             sh.el.querySelectorAll("[data-ap]").forEach((x) => x.onclick = () => { res(x.dataset.ap); sh.close(); });
           });
@@ -270,6 +275,8 @@ async function eventForm(again, ev = null, picked = [], day = null) {
       const add = [...now].filter((t) => !sel.has(t)), del = [...sel].filter((t) => !now.has(t));
       const chosenDirs = kindFields(f.kind).director ? [...dirSel] : [];
       let skipped = 0;
+      const dayDelta = ev ? Math.round((new Date(f.date + "T12:00:00Z") - new Date(ymd(ev.starts_at) + "T12:00:00Z")) / 864e5) : 0;
+      const addDays = (d, n) => { const t = new Date(d + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
       for (const [di, date] of dates.entries()) {
         const st = fromLocal(date, f.start), en = f.end ? fromLocal(date, f.end) : null;
         const row = { title: f.title.trim(), kind: f.kind || null, image_url: art, director_id: chosenDirs[0] || null, description: f.description.trim() || null, location: f.location.trim() || null,
@@ -291,12 +298,9 @@ async function eventForm(again, ev = null, picked = [], day = null) {
       }
       // aplica a mesma mudança nas cópias seguintes (cada uma mantém a própria data)
       for (const sb2 of sibs) {
-        const st2 = fromLocal(ymd(sb2.starts_at), f.start), en2 = f.end ? fromLocal(ymd(sb2.starts_at), f.end) : null;
-        await must(sb.from("church_events").update({ title: f.title.trim(), kind: f.kind || null, image_url: art, director_id: chosenDirs[0] || null, description: f.description.trim() || null, location: f.location.trim() || null, starts_at: st2, ends_at: en2 && en2 > st2 ? en2 : null }).eq("id", sb2.id));
-        const have = (await sb.from("church_event_directors").select("user_id").eq("event_id", sb2.id)).data || [];
-        const gone = have.map((x) => x.user_id).filter((u) => !chosenDirs.includes(u)), fresh = chosenDirs.filter((u) => !have.some((x) => x.user_id === u));
-        if (gone.length) await must(sb.from("church_event_directors").delete().eq("event_id", sb2.id).in("user_id", gone));
-        if (fresh.length) await must(sb.from("church_event_directors").insert(fresh.map((u) => ({ event_id: sb2.id, user_id: u, org_id: state.org.id }))));
+        const d2 = addDays(ymd(sb2.starts_at), dayDelta);
+        const st2 = fromLocal(d2, f.start), en2 = f.end ? fromLocal(d2, f.end) : null;
+        await must(sb.from("church_events").update({ title: f.title.trim(), kind: f.kind || null, image_url: art, description: f.description.trim() || null, location: f.location.trim() || null, starts_at: st2, ends_at: en2 && en2 > st2 ? en2 : null }).eq("id", sb2.id));
         if (del.length) await must(sb.from("church_event_teams").delete().eq("event_id", sb2.id).in("team_id", del));
         if (add.length) await must(sb.from("church_event_teams").upsert(add.map((t) => ({ event_id: sb2.id, team_id: t, org_id: state.org.id })), { onConflict: "event_id,team_id", ignoreDuplicates: true }));
       }
