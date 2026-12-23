@@ -1098,7 +1098,7 @@ async function calendar(el, scope) {
         const people_ok = mine.length > 0 && need.every((r) => roles.has(r)), songs_ok = !needSongs || hasSongs;
         // Louvor: precisa de DM 1 e de voz marcada para cada vocalista em cada música
         let dm_miss = false, voice_miss = false;
-        if (isLouvor && !vsv?.error) {
+        if (isLouvor && !vsv?.error && new Date(e.ends_at || e.starts_at).getTime() >= Date.now() - 3 * 36e5) {   // escalas que já passaram ficam como estavam
           dm_miss = !e.dm1_user;
           const vocal = [...new Set(mine.filter((a) => isVocalRole(a.role_name)).map((a) => a.user_id))];
           for (const sg of (ss.data || []).filter((x) => x.schedule_id === e.id)) for (const u of vocal) {
