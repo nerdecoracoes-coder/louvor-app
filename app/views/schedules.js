@@ -42,7 +42,7 @@ const VOICES = [["solista", "Solista"], ["ministro", "Ministro"], ["soprano", "S
 const VOICE_OF_ROLE = { ministro: "ministro", soprano: "soprano", contralto: "contralto", tenor: "tenor", volante: "volante" };
 const isVocalRole = (name) => { const n = (name || "").trim().toLowerCase(); return n in VOICE_OF_ROLE || n.startsWith("vocal"); };
 const SONG_SEL = "*,songs(id,title,artist,song_key,bpm,status,source,current_project_id,cover_url)";
-const mapSongs = (rows) => rows.map((s) => ({ id: s.id, song_id: s.song_id, title: s.songs?.title || s.title_snapshot, artist: s.songs?.artist || s.artist_snapshot, song_key: s.song_key, notes: s.notes, version_id: s.version_id || null, version_name: s.version_name || null, bpm: s.bpm ?? null, removed: !s.song_id || s.songs?.status === "removed" }));
+const mapSongs = (rows) => rows.map((s) => ({ id: s.id, instrumental: !!s.instrumental, song_id: s.song_id, title: s.songs?.title || s.title_snapshot, artist: s.songs?.artist || s.artist_snapshot, song_key: s.song_key, notes: s.notes, version_id: s.version_id || null, version_name: s.version_name || null, bpm: s.bpm ?? null, removed: !s.song_id || s.songs?.status === "removed" }));
 const cpGet = () => { try { return JSON.parse(sessionStorage.getItem(CP_KEY) || "null"); } catch { return null; } };
 const cpSet = (v) => { try { v ? sessionStorage.setItem(CP_KEY, JSON.stringify(v)) : sessionStorage.removeItem(CP_KEY); return true; } catch { return false; } };
 
@@ -82,7 +82,7 @@ async function duplicateSchedule(sched) {
         if (as.length > ok.length) { const ppl = await people(); notes.push(`Não copiados por estarem indisponíveis nessa data: ${[...new Set(as.filter((a) => off.has(a.user_id)).map((a) => personName(ppl, a.user_id)))].join(", ")}.`); }
       }
       if (q("cSongs").checked) {
-        const ss = await must(sb.from("schedule_songs").select("song_id,position,title_snapshot,artist_snapshot,song_key,notes,version_id,version_name,bpm").eq("schedule_id", sched.id).order("position"));
+        const ss = await must(sb.from("schedule_songs").select("song_id,position,title_snapshot,artist_snapshot,song_key,notes,version_id,version_name,bpm,instrumental").eq("schedule_id", sched.id).order("position"));
         if (ss.length) await must(sb.from("schedule_songs").insert(ss.map((x) => ({ ...x, schedule_id: id, org_id: sched.org_id, team_id: sched.team_id }))));
       }
       if (q("cReh")?.checked && rehS.length) {   // ensaios: mesma distância (em dias) e mesmo horário em relação à nova data
@@ -400,15 +400,18 @@ async function editor(el, scheduleId, teamId) {
   function vozSheet(i) {
     const sg = f.songs[i]; if (!sg) return;
     const people = [...vocalists().keys()];
-    const draw2 = () => `<h3>Vozes · ${esc(sg.title)}</h3><p class="small muted" style="margin-top:-6px">Marque o que cada pessoa faz <b>nesta música</b>. Pode marcar mais de uma função.</p>
+    const draw2 = () => `<h3>Vozes · ${esc(sg.title)}</h3>
+      <div class="seg mb" role="tablist"><button type="button" data-vmode="v" class="${sg.instrumental ? "" : "on"}">${icon("mic")} Vozes</button><button type="button" data-vmode="i" class="${sg.instrumental ? "on" : ""}">${icon("music")} Instrumental</button></div>
+      ${sg.instrumental ? `<p class="small muted">Esta música será só instrumental, sem vocal. Não é preciso marcar vozes.</p><button class="btn primary block mt" data-vdone>Concluir</button>` : `<p class="small muted" style="margin-top:-6px">Marque o que cada pessoa faz <b>nesta música</b>. Pode marcar mais de uma função.</p>
       ${i > 0 ? `<button type="button" class="btn ghost block mb" data-vprev>${icon("copy")} Copiar da música anterior</button>` : ""}
       <div class="list" data-nosearch>${people.map((u) => { const cur = effVoices(sg, u); return `<div class="li" style="align-items:flex-start;flex-direction:column;gap:8px"><span class="row gap-s" style="align-items:center">${avatar(ppl.get(u), 34, false)}<b>${esc(personName(ppl, u))}</b></span>
         <span class="row gap-s wrap">${VOICES.map(([k, l]) => `<button type="button" class="chip${cur.includes(k) ? " on" : ""}" data-v="${u}:${k}">${l}</button>`).join("")}</span></div>`; }).join("")}</div>
-      <button class="btn primary block mt" data-vdone>Concluir</button>`;
+      <button class="btn primary block mt" data-vdone>Concluir</button>`}`;
     const sh = sheet(draw2(), { wide: true });
+    on(sh.el, "click", "[data-vmode]", (e, b) => { sg.instrumental = b.dataset.vmode === "i"; redraw(); });
     const redraw = () => { sh.el.innerHTML = `<div class="grab"></div>${draw2()}`; };
     on(sh.el, "click", "[data-v]", (e, b) => { const [u, k] = b.dataset.v.split(":"); const cur = new Set(effVoices(sg, u)); cur.has(k) ? cur.delete(k) : cur.add(k); (sg.voices ||= {})[u] = VOICES.map(([x]) => x).filter((x) => cur.has(x)); redraw(); });
-    on(sh.el, "click", "[data-vprev]", () => { const pv = f.songs[i - 1]; sg.voices = {}; for (const u of people) sg.voices[u] = [...effVoices(pv, u)]; redraw(); });
+    on(sh.el, "click", "[data-vprev]", () => { const pv = f.songs[i - 1]; sg.instrumental = !!pv.instrumental; sg.voices = {}; for (const u of people) sg.voices[u] = [...effVoices(pv, u)]; redraw(); });
     on(sh.el, "click", "[data-vdone]", () => { sh.close(); draw(); });
   }
   function tabSongs() {
@@ -418,7 +421,7 @@ async function editor(el, scheduleId, teamId) {
     <div class="list" id="songs">${f.songs.length ? f.songs.map((s, i) => `<div class="li sli" data-i="${i}"><span class="dim small" style="width:18px">${i + 1}</span>
       <span class="grow" style="min-width:0"><span class="t ellipsis" style="display:block">${esc(s.title)}${s.removed ? ` <span class="tag gray">fora do repertório</span>` : ""}</span><span class="s">${esc(s.artist || "")}</span>
         ${hasVer && !s.removed ? `<button type="button" class="vchip ${s.version_name ? "" : "none"}" data-ver="${i}" aria-label="Trocar a versão">${icon("layers")} ${s.version_name ? esc(s.version_name) : "Versão original"}${bpmOf(s) ? ` · ${bpmOf(s)} BPM` : ""}</button>` : ""}
-        ${hasVoz && vocalists().size ? `<button type="button" class="vchip" data-voz="${i}" aria-label="Vozes desta música">${icon("mic")} Vozes ${[...vocalists().keys()].filter((u) => effVoices(s, u).length).length}/${vocalists().size}</button>` : ""}</span>
+        ${hasVoz && vocalists().size ? `<button type="button" class="vchip" data-voz="${i}" aria-label="Vozes desta música">${icon("mic")} ${s.instrumental ? "Instrumental" : `Vozes ${[...vocalists().keys()].filter((u) => effVoices(s, u).length).length}/${vocalists().size}`}</button>` : ""}</span>
       <button type="button" class="keybtn${s.song_key ? "" : " none"}" data-keybtn="${i}" aria-label="Trocar o tom">${s.song_key ? esc(s.song_key) : "Tom"}</button>
       <button class="iconbtn" data-rm="${i}" aria-label="Remover">${icon("x")}</button></div>`).join("") : `<div class="li muted small">Nenhuma música selecionada.</div>`}</div>`;
   }
@@ -785,12 +788,12 @@ async function editor(el, scheduleId, teamId) {
         await must(sb.from("schedule_songs").delete().eq("schedule_id", id));
         if (f.songs.length) {
           const ins = await must(sb.from("schedule_songs").insert(f.songs.map((s, i) => ({ schedule_id: id, org_id: state.org.id, team_id: f.team, song_id: s.removed ? null : s.song_id,
-          position: i, title_snapshot: s.title, artist_snapshot: s.artist || null, song_key: s.song_key || null, notes: s.notes || null,
+          position: i, instrumental: !!s.instrumental, title_snapshot: s.title, artist_snapshot: s.artist || null, song_key: s.song_key || null, notes: s.notes || null,
           ...(hasVer ? { version_id: s.version_id || null, version_name: s.version_name || null, bpm: s.bpm ?? null } : {}) }))).select("id,position"));
           const vs = vocalists();
           if (hasVoz && vs.size && Array.isArray(ins)) {
             const rows = [];
-            for (const r of ins) { const sg = f.songs[r.position]; if (sg) for (const u of vs.keys()) rows.push({ schedule_song_id: r.id, user_id: u, schedule_id: id, org_id: state.org.id, team_id: f.team, voices: effVoices(sg, u) }); }
+            for (const r of ins) { const sg = f.songs[r.position]; if (sg) if (!sg.instrumental) for (const u of vs.keys()) rows.push({ schedule_song_id: r.id, user_id: u, schedule_id: id, org_id: state.org.id, team_id: f.team, voices: effVoices(sg, u) }); }
             if (rows.length) await must(sb.from("schedule_song_voices").insert(rows));
           }
         }
@@ -884,7 +887,7 @@ async function detail(el, id, tab = "det", reuse = false) {
   const vmap = new Map((vq.error ? [] : vq.data || []).map((x) => [`${x.schedule_song_id}:${x.user_id}`, x.voices || []]));
   const vname = Object.fromEntries(VOICES);
   const vocalU = [...new Set(assigns.filter((a) => isVocalRole(a.role_name)).map((a) => a.user_id))];
-  const voicesOf = (sg, u) => { const k = `${sg.id}:${u}`; if (vmap.has(k)) return vmap.get(k); return assigns.filter((a) => a.user_id === u).map((a) => VOICE_OF_ROLE[(a.role_name || "").trim().toLowerCase()]).filter(Boolean); };
+  const voicesOf = (sg, u) => { if (sg.instrumental) return []; const k = `${sg.id}:${u}`; if (vmap.has(k)) return vmap.get(k); return assigns.filter((a) => a.user_id === u).map((a) => VOICE_OF_ROLE[(a.role_name || "").trim().toLowerCase()]).filter(Boolean); };
   const vtxt = (arr) => arr.map((k) => vname[k] || k).join(" e ");
   const dmTag = (u) => u === s.dm1_user ? `<span class="tag ok">DM 1</span>` : u === s.dm2_user ? `<span class="tag gray">DM 2</span>` : "";
   const askConf = s.ask_confirmation !== false;
@@ -948,7 +951,7 @@ async function detail(el, id, tab = "det", reuse = false) {
   // as vozes de cada um, por música (para o time todo) e o que cabe a mim
   // vozes por música: um cartão que passa de música em música (setas e arrastar de lado)
   const voicePage = (x, i) => `<div class="vpg"><div class="vtop"><span class="vcov">${x.songs?.cover_url ? `<img src="${attr(x.songs.cover_url)}" alt="">` : `<b>${i + 1}</b>`}</span><span class="grow" style="min-width:0"><span class="vpt">${esc(x.title_snapshot)}</span><small class="muted">${esc(x.artist_snapshot || "")}</small></span></div>
-    ${vocalU.map((u) => { const v = voicesOf(x, u); return `<div class="vpl"><span class="grow ellipsis">${esc(personName(ppl, u))}</span><span class="${v.some((k) => k === "solista" || k === "ministro") ? "vpk" : "muted"}">${v.length ? esc(vtxt(v)) : "sem voz marcada"}</span></div>`; }).join("")}</div>`;
+    ${x.instrumental ? `<div class="vpl"><span class="vpk">Instrumental</span><span class="muted">sem vocal</span></div>` : vocalU.map((u) => { const v = voicesOf(x, u); return `<div class="vpl"><span class="grow ellipsis">${esc(personName(ppl, u))}</span><span class="${v.some((k) => k === "solista" || k === "ministro") ? "vpk" : "muted"}">${v.length ? esc(vtxt(v)) : "sem voz marcada"}</span></div>`; }).join("")}</div>`;
   const mySongs = () => {
     if (!vocalU.length || !songs.length) return "";
     return `<button type="button" class="menurow vmini" id="vopen">${icon("mic")}<span class="grow">Sua voz em cada música</span>${icon("chevronRight")}</button>
@@ -966,7 +969,7 @@ async function detail(el, id, tab = "det", reuse = false) {
     box.addEventListener("touchend", (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 40 && songs.length > 1) go1(dx < 0 ? 1 : -1); }, { passive: true });
   };
   // dentro do card da música: só solistas e ministros, em destaque
-  const voiceLine = (x) => { const parts = vocalU.map((u) => { const v = voicesOf(x, u).filter((k) => k === "solista" || k === "ministro"); return v.length ? `<span class="vpk">${esc(personName(ppl, u).split(" ")[0])} · ${esc(vtxt(v))}</span>` : ""; }).filter(Boolean); return parts.length ? `<div class="small" style="margin-top:3px;display:flex;flex-wrap:wrap;gap:4px 12px">${parts.join("")}</div>` : ""; };
+  const voiceLine = (x) => { if (x.instrumental) return `<div class="small vpk" style="margin-top:3px">${icon("music")} Instrumental</div>`; const parts = vocalU.map((u) => { const v = voicesOf(x, u).filter((k) => k === "solista" || k === "ministro"); return v.length ? `<span class="vpk">${esc(personName(ppl, u).split(" ")[0])} · ${esc(vtxt(v))}</span>` : ""; }).filter(Boolean); return parts.length ? `<div class="small" style="margin-top:3px;display:flex;flex-wrap:wrap;gap:4px 12px">${parts.join("")}</div>` : ""; };
   const panes = {
     det: () => `${s.notes ? `<div class="notecard" role="note"><div class="nt">${icon("info")}<b>Observações</b></div><p>${linkify(s.notes)}</p></div>` : ""}${rehCard()}<div class="list">
         ${row("clock", "Horário", `${fTime(s.starts_at)}${s.ends_at ? "–" + fTime(s.ends_at) : ""}`)}
@@ -1088,7 +1091,7 @@ async function calendar(el, scope) {
     const sts = new Map(), started = new Set(), miss = new Map();
     if (tid && evs.length) {
       const ids = evs.map((e) => e.id);
-      const [as, ss, stg, vsv] = await once("stat", () => Promise.all([sb.from("schedule_assignments").select("schedule_id,role_id,user_id,role_name").in("schedule_id", ids), sb.from("schedule_songs").select("id,schedule_id").in("schedule_id", ids), loadStage(tid), sb.from("schedule_song_voices").select("schedule_song_id,user_id,voices").in("schedule_id", ids)]));
+      const [as, ss, stg, vsv] = await once("stat", () => Promise.all([sb.from("schedule_assignments").select("schedule_id,role_id,user_id,role_name").in("schedule_id", ids), sb.from("schedule_songs").select("id,schedule_id,instrumental").in("schedule_id", ids), loadStage(tid), sb.from("schedule_song_voices").select("schedule_song_id,user_id,voices").in("schedule_id", ids)]));
       const isLouvor = state.orgTeams.find((t) => t.id === tid)?.team_type === "louvor";
       const vrows = new Map((vsv?.data || []).map((x) => [`${x.schedule_song_id}:${x.user_id}`, x.voices || []]));
       const need = [...new Set((stg.slots || []).map((x) => x.role_id).filter(Boolean))], needSongs = teamHasRepertoire(state.orgTeams.find((t) => t.id === tid));
@@ -1101,7 +1104,7 @@ async function calendar(el, scope) {
         if (isLouvor && !vsv?.error && new Date(e.ends_at || e.starts_at).getTime() >= Date.now() - 3 * 36e5) {   // escalas que já passaram ficam como estavam
           dm_miss = !e.dm1_user;
           const vocal = [...new Set(mine.filter((a) => isVocalRole(a.role_name)).map((a) => a.user_id))];
-          for (const sg of (ss.data || []).filter((x) => x.schedule_id === e.id)) for (const u of vocal) {
+          for (const sg of (ss.data || []).filter((x) => x.schedule_id === e.id && !x.instrumental)) for (const u of vocal) {
             const k = `${sg.id}:${u}`;
             const ok = vrows.has(k) ? vrows.get(k).length > 0 : mine.some((a) => a.user_id === u && VOICE_OF_ROLE[(a.role_name || "").trim().toLowerCase()]);
             if (!ok) voice_miss = true;

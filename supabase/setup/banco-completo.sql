@@ -17224,3 +17224,7 @@ create policy ssv_write on public.schedule_song_voices for all to authenticated
   using (public.can_manage_team(team_id))
   with check (public.can_manage_team(team_id)
               and exists (select 1 from public.schedules s where s.id = schedule_id and s.team_id = schedule_song_voices.team_id and s.org_id = schedule_song_voices.org_id));
+
+-- >>> supabase/migrations/20261226000007_musica_instrumental.sql
+-- Música instrumental na escala: sem vocal nenhum (só uma coluna nova; nada existente muda)
+alter table schedule_songs add column if not exists instrumental boolean not null default false;
