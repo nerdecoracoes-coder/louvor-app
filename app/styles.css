@@ -1930,3 +1930,11 @@ button.rtl-i:active { background: rgba(var(--w), .05); }
 .artdel { position: absolute; top: 6px; left: 6px; width: 30px; height: 30px; border-radius: 50%; background: rgba(0,0,0,.6); color: #fff; display: grid; place-items: center; }
 .artdel svg { width: 16px; height: 16px; }
 .artprev { display: block; width: 100%; max-width: 260px; margin: 8px auto; border-radius: 16px; box-shadow: var(--lift, none); }
+
+/* vozes por música (escala) */
+.vcard .vhead{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.vcard .vnav{display:flex;align-items:center;gap:4px}
+.vcard .vnav small{min-width:34px;text-align:center;color:rgba(var(--w),.6)}
+.vcard .vpt{display:block;margin:10px 0 6px;font-size:15px}
+.vcard .vpl{display:flex;gap:10px;justify-content:space-between;padding:5px 0;border-top:1px solid rgba(var(--w),.08);font-size:14px}
+.vpk{color:var(--accent);font-weight:650}

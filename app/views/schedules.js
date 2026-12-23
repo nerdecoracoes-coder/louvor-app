@@ -943,18 +943,25 @@ async function detail(el, id, tab = "det") {
       : `${changed ? `<b>O repertório mudou depois do envio à Multimídia.</b>` : "Este repertório ainda não foi enviado à Multimídia."}<div class="mt"><button class="btn primary sm" id="mmsend">${icon("share")} ${s.mm_sent_at ? "Reenviar à Multimídia" : "Enviar à Multimídia"}</button></div>`}</div>`;
   };
   // as vozes de cada um, por música (para o time todo) e o que cabe a mim
-  // vozes por música: resumo do que cabe a mim e, ao tocar, a lista de todos música por música
+  // vozes por música: um cartão que passa de música em música (setas e arrastar de lado)
+  const voicePage = (x, i) => `<div class="vpg"><b class="vpt">${i + 1}. ${esc(x.title_snapshot)}</b>
+    ${vocalU.map((u) => { const v = voicesOf(x, u); return `<div class="vpl"><span class="grow ellipsis">${esc(personName(ppl, u))}</span><span class="${v.some((k) => k === "solista" || k === "ministro") ? "vpk" : "muted"}">${v.length ? esc(vtxt(v)) : "sem voz marcada"}</span></div>`; }).join("")}</div>`;
   const mySongs = () => {
     if (!vocalU.length || !songs.length) return "";
-    const mineV = vocalU.includes(state.user.id) ? songs.map((x, i) => { const v = voicesOf(x, state.user.id); return v.length ? `<div>Música ${i + 1}: <b>${esc(vtxt(v))}</b></div>` : ""; }).filter(Boolean) : [];
-    return `<div class="card small" style="margin-bottom:10px">${mineV.length ? `<b>Sua voz em cada música</b><div style="margin-top:4px">${mineV.join("")}</div>` : `<b>Vozes por música</b>`}
-      <button type="button" class="btn ghost sm block" style="margin-top:8px" data-vall>${icon("mic")} Ver as vozes de todos ${icon("chevronRight")}</button></div>`;
+    return `<div class="card vcard" id="vcard"><div class="vhead"><b>Sua voz em cada música</b><span class="vnav"><button type="button" class="iconbtn" data-vgo="-1" aria-label="Música anterior">${icon("chevronLeft")}</button><small id="vpos"></small><button type="button" class="iconbtn" data-vgo="1" aria-label="Próxima música">${icon("chevronRight")}</button></span></div><div id="vbody"></div></div>`;
   };
-  const allVoices = () => {
-    const sh = sheet(`<h3>Vozes por música</h3><div class="list" data-nosearch>${songs.map((x, i) => `<div class="li" style="flex-direction:column;align-items:flex-start;gap:4px"><b>${i + 1}. ${esc(x.title_snapshot)}</b>
-      ${vocalU.map((u) => { const v = voicesOf(x, u); return `<span class="small"><span class="muted">${esc(personName(ppl, u))}:</span> ${v.length ? esc(vtxt(v)) : `<span class="muted">sem voz marcada</span>`}</span>`; }).join("")}</div>`).join("")}</div>`, { wide: true });
-    return sh;
+  const bindVoices = () => {
+    const box = el.querySelector("#vcard"); if (!box) return;
+    let n = 0;
+    const show = () => { box.querySelector("#vbody").innerHTML = voicePage(songs[n], n); box.querySelector("#vpos").textContent = `${n + 1}/${songs.length}`; box.querySelectorAll("[data-vgo]").forEach((b) => { b.style.visibility = songs.length < 2 ? "hidden" : "visible"; }); };
+    const go1 = (d) => { n = (n + d + songs.length) % songs.length; show(); };
+    box.querySelectorAll("[data-vgo]").forEach((b) => b.addEventListener("click", () => go1(Number(b.dataset.vgo))));
+    let x0 = null; box.addEventListener("touchstart", (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+    box.addEventListener("touchend", (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 40 && songs.length > 1) go1(dx < 0 ? 1 : -1); }, { passive: true });
+    show();
   };
+  // dentro do card da música: só solistas e ministros, em destaque
+  const voiceLine = (x) => { const parts = vocalU.map((u) => { const v = voicesOf(x, u).filter((k) => k === "solista" || k === "ministro"); return v.length ? `<span class="vpk">${esc(personName(ppl, u).split(" ")[0])} · ${esc(vtxt(v))}</span>` : ""; }).filter(Boolean); return parts.length ? `<div class="small" style="margin-top:3px;display:flex;flex-wrap:wrap;gap:4px 12px">${parts.join("")}</div>` : ""; };
   const panes = {
     det: () => `${s.notes ? `<div class="notecard" role="note"><div class="nt">${icon("info")}<b>Observações</b></div><p>${linkify(s.notes)}</p></div>` : ""}${rehCard()}<div class="list">
         ${row("clock", "Horário", `${fTime(s.starts_at)}${s.ends_at ? "–" + fTime(s.ends_at) : ""}`)}
@@ -988,7 +995,7 @@ async function detail(el, id, tab = "det") {
   if (tab === "rot") scheduleExtras(el.querySelector("#extras"), s).catch((e) => console.warn(e));
   el.querySelectorAll("[data-pv]").forEach((b) => b.addEventListener("click", () => { try { localStorage.setItem(PVIEW_KEY, b.dataset.pv); } catch { /* ok */ } detail(el, id, tab); }));
   el.querySelectorAll("[data-dtab]").forEach((b) => b.addEventListener("click", () => detail(el, id, b.dataset.dtab)));
-  el.querySelector("[data-vall]")?.addEventListener("click", () => allVoices());
+  bindVoices();
   el.querySelector("#whostudied")?.addEventListener("click", () => listeningSheet(s, songs, uniq));
   el.querySelector("#mmsend")?.addEventListener("click", async (e) => {
     const b = e.currentTarget; busy(b);
