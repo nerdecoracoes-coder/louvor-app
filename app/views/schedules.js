@@ -876,6 +876,14 @@ async function detail(el, id, tab = "det") {
   ]);
   const manage = canManageTeam(s.team_id);
   const mine = assigns.filter((a) => a.user_id === state.user.id);
+  // vozes por música (Louvor); sem registro, vale a função antiga da pessoa em todas as músicas
+  const vq = await sb.from("schedule_song_voices").select("schedule_song_id,user_id,voices").eq("schedule_id", id);
+  const vmap = new Map((vq.error ? [] : vq.data || []).map((x) => [`${x.schedule_song_id}:${x.user_id}`, x.voices || []]));
+  const vname = Object.fromEntries(VOICES);
+  const vocalU = [...new Set(assigns.filter((a) => isVocalRole(a.role_name)).map((a) => a.user_id))];
+  const voicesOf = (sg, u) => { const k = `${sg.id}:${u}`; if (vmap.has(k)) return vmap.get(k); return assigns.filter((a) => a.user_id === u).map((a) => VOICE_OF_ROLE[(a.role_name || "").trim().toLowerCase()]).filter(Boolean); };
+  const vtxt = (arr) => arr.map((k) => vname[k] || k).join(" e ");
+  const dmTag = (u) => u === s.dm1_user ? `<span class="tag ok">DM 1</span>` : u === s.dm2_user ? `<span class="tag gray">DM 2</span>` : "";
   const askConf = s.ask_confirmation !== false;
   const unseen = askConf && s.status === "published" && mine.some((a) => !a.seen_at);
   const uniq = [...new Set(assigns.map((a) => a.user_id))];
@@ -892,7 +900,7 @@ async function detail(el, id, tab = "det") {
   const row = (ic, label, value, go2) => `<${go2 ? `button type="button" data-goto="${go2}"` : "div"} class="menurow">${icon(ic)}<span class="grow">${label}</span><span class="muted small">${value}</span>${go2 ? icon("chevronRight") : ""}</${go2 ? "button" : "div"}>`;
   const PVIEW_KEY = "somos.sched.pview";
   let pv = "lista"; try { pv = localStorage.getItem(PVIEW_KEY) === "palco" ? "palco" : "lista"; } catch { /* sem armazenamento */ }
-  const parList = () => `<div class="list">${[...byRole.entries()].map(([role, list]) => list.map((a) => `<div class="li">${avatar(ppl.get(a.user_id), 40, false)}<span class="grow"><span class="t">${esc(personName(ppl, a.user_id))}</span><span class="s">${esc(role)}</span></span>
+  const parList = () => `<div class="list">${[...byRole.entries()].map(([role, list]) => list.map((a) => `<div class="li">${avatar(ppl.get(a.user_id), 40, false)}<span class="grow"><span class="t">${esc(personName(ppl, a.user_id))}</span><span class="s">${esc(role)}</span></span>${dmTag(a.user_id)}
       ${s.status === "published" && askConf ? (a.seen_at ? `<span class="tiny ok row gap-s">${icon("check")} Visto</span>` : `<span class="tiny muted">Não visto</span>`) : ""}</div>`).join("")).join("") || `<div class="li muted small">Ninguém escalado ainda.</div>`}</div>`;
   const parBar = () => stage.slots.length ? `<div class="pbar"><div class="seg"><button type="button" data-pv="lista" class="${pv === "lista" ? "on" : ""}">${icon("list")} Lista</button><button type="button" data-pv="palco" class="${pv === "palco" ? "on" : ""}">${icon("stage")} Palco</button></div></div>` : "";
   // visualizador do palco: o mesmo desenho do editor, só com quem foi escalado e sem opções de edição
@@ -934,21 +942,25 @@ async function detail(el, id, tab = "det") {
     return `<div class="card small ${changed ? "warn" : ""}" style="margin-bottom:10px">${s.mm_sent_at && !changed ? `${icon("check")} Repertório enviado à Multimídia em ${fDate(s.mm_sent_at)} às ${fTime(s.mm_sent_at)}.`
       : `${changed ? `<b>O repertório mudou depois do envio à Multimídia.</b>` : "Este repertório ainda não foi enviado à Multimídia."}<div class="mt"><button class="btn primary sm" id="mmsend">${icon("share")} ${s.mm_sent_at ? "Reenviar à Multimídia" : "Enviar à Multimídia"}</button></div>`}</div>`;
   };
+  // as vozes de cada um, por música (para o time todo) e o que cabe a mim
+  const voiceLine = (x) => { const parts = vocalU.map((u) => { const v = voicesOf(x, u); return v.length ? `${esc(personName(ppl, u).split(" ")[0])}: ${esc(vtxt(v))}` : ""; }).filter(Boolean); return parts.length ? `<div class="small muted" style="margin-top:3px">${icon("mic")} ${parts.join(" · ")}</div>` : ""; };
+  const mySongs = () => { if (!vocalU.includes(state.user.id) || !songs.length) return ""; const L = songs.map((x, i) => { const v = voicesOf(x, state.user.id); return v.length ? `<div>Música ${i + 1}: <b>${esc(vtxt(v))}</b></div>` : ""; }).filter(Boolean); return L.length ? `<div class="card small" style="margin-bottom:10px"><b>Sua voz em cada música</b><div style="margin-top:4px">${L.join("")}</div></div>` : ""; };
   const panes = {
     det: () => `${s.notes ? `<div class="notecard" role="note"><div class="nt">${icon("info")}<b>Observações</b></div><p>${linkify(s.notes)}</p></div>` : ""}${rehCard()}<div class="list">
         ${row("clock", "Horário", `${fTime(s.starts_at)}${s.ends_at ? "–" + fTime(s.ends_at) : ""}`)}
         ${s.location ? row("pin", "Local", esc(s.location)) : ""}
         ${askConf && s.status === "published" ? row("check", "Confirmados", `${seenN} de ${uniq.length}`, "par") : ""}
+        ${s.dm1_user ? row("mic", "DM 1 (principal)", esc(personName(ppl, s.dm1_user))) : ""}${s.dm2_user ? row("mic", "DM 2 (auxiliar)", esc(personName(ppl, s.dm2_user))) : ""}
         ${showSongs ? row("music", "Músicas", `${songs.length} ${songs.length === 1 ? "música" : "músicas"}`, "mus") : ""}
         ${showCues ? row("list", "Roteiro", `${cues.length} ${cues.length === 1 ? "item" : "itens"}`, "rot") : ""}${row("users", "Participantes", String(uniq.length), "par")}</div>
       ${letrasTeamOf() ? row("download", "Pacote do culto", "Letras e slides", "pkg") : ""}
       ${unseen ? `<button class="btn primary block mt" id="seen">${icon("eye")} Tomei conhecimento da escala</button>` : mine.length && askConf ? `<p class="small ok row gap-s mt">${icon("check")} Você confirmou que viu esta escala.</p>` : ""}
       ${(s.palettes || []).length ? `<div class="sec">${icon("shirt")}<h2>Vestimentas</h2></div><div class="card">${s.palettes.map((p) => `<div class="palview">${p.desc ? `<b class="small">${esc(p.desc)}</b>` : ""}<div class="pcolors">${(p.colors || []).map((c) => `<span class="pcol big" style="background:${attr(c)}" title="${attr(c)}"></span>`).join("")}</div></div>`).join("")}</div>` : ""}`,
-    mus: () => `${mmBox()}${playAll()}<div class="list">${songs.length ? songs.map((x, i) => {
+    mus: () => `${mmBox()}${playAll()}${mySongs()}<div class="list">${songs.length ? songs.map((x, i) => {
       const live = x.songs && x.songs.status !== "removed";
       return `<div class="song"><span class="cover">${x.songs?.cover_url ? `<img src="${attr(x.songs.cover_url)}" alt="">` : `<b style="font-size:18px">${i + 1}</b>`}</span>
         <a class="grow" style="color:inherit;min-width:0" ${live ? `href="#/musica/${x.song_id}"` : ""}><div class="t ellipsis">${esc(x.title_snapshot)}</div>
-          <div class="s">${esc(x.artist_snapshot || "")}<span>${x.version_name ? esc(x.version_name) : "Versão original"}</span>${(x.song_key || x.songs?.song_key) ? `<span>Tom ${esc(x.song_key || x.songs.song_key)}</span>` : `<span class="muted">Sem tom</span>`}${(x.bpm ?? x.songs?.bpm) ? `<span>${Number(x.bpm ?? x.songs.bpm)} BPM</span>` : ""}${!live ? `<span class="tag gray">fora do repertório</span>` : ""}</div></a>
+          <div class="s">${esc(x.artist_snapshot || "")}<span>${x.version_name ? esc(x.version_name) : "Versão original"}</span>${(x.song_key || x.songs?.song_key) ? `<span>Tom ${esc(x.song_key || x.songs.song_key)}</span>` : `<span class="muted">Sem tom</span>`}${(x.bpm ?? x.songs?.bpm) ? `<span>${Number(x.bpm ?? x.songs.bpm)} BPM</span>` : ""}${!live ? `<span class="tag gray">fora do repertório</span>` : ""}</div>${voiceLine(x)}</a>
         ${live && x.songs.current_project_id ? `<a class="playbtn" href="#/player/${x.song_id}?${[(x.song_key || x.songs?.song_key) ? `tom=${encodeURIComponent(x.song_key || x.songs.song_key)}` : "", `lista=${id}`].filter(Boolean).join("&")}" aria-label="Tocar">${icon("play")}</a>` : live && x.songs.youtube_url ? `<a class="playbtn" href="${attr(x.songs.youtube_url)}" target="_blank" rel="noopener" aria-label="YouTube">${icon("youtube")}</a>` : ""}</div>`;
     }).join("") : `<div class="li muted small">Nenhuma música definida.</div>`}</div>`,
     par: () => parBar() + (pv === "palco" && stage.slots.length ? stagePane() : parList()),
