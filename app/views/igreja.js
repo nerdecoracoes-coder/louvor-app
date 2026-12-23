@@ -193,8 +193,10 @@ async function eventForm(again, ev = null, picked = [], day = null) {
   let art = ev?.image_url || null;
   const dirIds = await sb.from("org_members").select("user_id").eq("org_id", state.org.id).eq("worship_director", true).then((r) => (r.error ? [] : (r.data || []).map((m) => m.user_id)));
   const curDirs = new Set(ev ? (ev.dirs ? evDirs(ev) : (await attachDirs([ev]), evDirs(ev))) : []);
-  const pp = dirIds.length || curDirs.size ? await people() : new Map();
-  const dirOpts = [...new Set([...dirIds, ...curDirs])].map((id) => pp.get(id)).filter(Boolean).sort((a, b) => a.display_name.localeCompare(b.display_name));
+  const pp = await people();
+  // o coordenador escolhe qualquer membro da igreja; quem o administrador definiu como diretor de culto aparece primeiro
+  const dirSet = new Set(dirIds);
+  const dirOpts = [...pp.values()].filter((p) => p?.id && p.display_name).sort((a, b) => (dirSet.has(b.id) - dirSet.has(a.id)) || a.display_name.localeCompare(b.display_name));
   const rep = newRepeat(), repBox = () => s.el.querySelector("#repbox"), curDate = () => s.el.querySelector("[name=date]").value || ymd(new Date());
   const s = sheet(`<h3>${ev ? "Editar evento" : "Novo evento da igreja"}</h3><form id="ef">
     <label class="field"><span>Tipo *</span><select name="kind" required><option value="">Escolha…</option>${Object.entries(EVENT_KINDS).map(([k, v]) => `<option value="${k}" ${ev?.kind === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
@@ -203,7 +205,7 @@ async function eventForm(again, ev = null, picked = [], day = null) {
     <div class="field" id="efart"><span>Arte do evento</span>
       <div class="row gap-s" style="align-items:center"><img id="efartimg" alt="" ${art ? `src="${attr(art)}"` : "hidden"} style="width:96px;height:54px;object-fit:cover;border-radius:10px"><button type="button" class="btn ghost sm" id="efartpick">${icon("image")} <span id="efartlbl">${art ? "Trocar imagem" : "Escolher imagem"}</span></button><button type="button" class="btn ghost sm" id="efartdel" ${art ? "" : "hidden"}>Remover</button></div>
       <p class="small muted">Arte ou logotipo com o nome do evento. Aparece no cartão da agenda.</p></div>
-    <div id="efdir" class="field"><span>Diretores do culto</span>${dirOpts.length ? `<div class="list" data-nosearch>${dirOpts.map((p) => `<label class="li"><input type="checkbox" data-dir="${p.id}" ${curDirs.has(p.id) ? "checked" : ""}><span class="grow">${esc(p.display_name)}</span></label>`).join("")}</div><p class="small muted">Marque um ou mais. Só quem o administrador definiu como diretor de culto aparece aqui.</p>` : `<p class="small muted">Nenhum diretor definido pelo administrador.</p>`}</div>
+    <div id="efdir" class="field"><span>Diretores do culto</span>${dirOpts.length ? `<input class="psearch" id="efdirq" type="search" placeholder="Buscar pelo nome" autocomplete="off" aria-label="Buscar diretor"><div class="list" id="efdirl" data-nosearch style="max-height:240px;overflow:auto">${dirOpts.map((p) => `<label class="li" data-n="${attr(p.display_name.toLowerCase())}"><input type="checkbox" data-dir="${p.id}" ${curDirs.has(p.id) ? "checked" : ""}><span class="grow">${esc(p.display_name)}</span>${dirSet.has(p.id) ? `<span class="tag soft">Diretor de culto</span>` : ""}</label>`).join("")}</div><p class="small muted">Marque um ou mais. Pode ser qualquer pessoa da igreja.</p>` : `<p class="small muted">Nenhuma pessoa encontrada.</p>`}</div>
     <div class="dt3"><fieldset class="of"><legend>Data *</legend><input type="date" name="date" required value="${ev ? ymd(ev.starts_at) : day || ymd(new Date())}"></fieldset>
       <fieldset class="of"><legend>Início *</legend><input type="time" name="start" required value="${ev ? fTime(ev.starts_at) : "19:00"}"></fieldset>
       <fieldset class="of"><legend>Fim</legend><input type="time" name="end" value="${ev?.ends_at ? fTime(ev.ends_at) : ""}"></fieldset></div>
@@ -216,6 +218,7 @@ async function eventForm(again, ev = null, picked = [], day = null) {
   const applyKind = () => { const k = s.el.querySelector("[name=kind]").value; s.el.querySelector("#efrest").hidden = !k && !ev; s.el.querySelector("#efteams").hidden = !kindFields(k).teams; s.el.querySelector("#efdir").hidden = !kindFields(k).director; };
   applyKind();
   const q = (x) => s.el.querySelector(x), showArt = () => { q("#efartimg").hidden = !art; if (art) q("#efartimg").src = art; q("#efartlbl").textContent = art ? "Trocar imagem" : "Escolher imagem"; q("#efartdel").hidden = !art; };
+  q("#efdirq")?.addEventListener("input", (e) => { const t = e.target.value.trim().toLowerCase(); s.el.querySelectorAll("#efdirl [data-n]").forEach((l) => { l.hidden = !!t && !l.dataset.n.includes(t); }); });
   q("#efartpick").onclick = async () => { const f = await pickFile("image/*"); if (!f) return; const b = q("#efartpick"); busy(b); try { art = await uploadPublic(`announcements/${state.org.id}/eventos`, f); showArt(); } catch (err) { toast(errMsg(err), "err"); } busy(b, false); };
   q("#efartdel").onclick = () => { art = null; showArt(); };
   const redraw = () => { const d = curDate(); repBox().innerHTML = repeatFields(rep, d, "eventos", ev ? "A primeira é este evento; os demais são cópias dele" : "Todos com o mesmo nome, horário e local"); };
