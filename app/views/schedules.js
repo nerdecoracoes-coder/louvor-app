@@ -1250,7 +1250,7 @@ async function panorama(_, el, alive) {
     const from = new Date(flt.month.getFullYear(), flt.month.getMonth(), 1).toISOString();
     const to = new Date(flt.month.getFullYear(), flt.month.getMonth() + 1, 1).toISOString();
     const none = ["00000000-0000-0000-0000-000000000000"];
-    let q1 = sb.from("schedules").select("id,title,team_id,starts_at,ask_confirmation").eq("org_id", state.org.id).eq("status", "published").gte("starts_at", from).lt("starts_at", to).order("starts_at");
+    let q1 = sb.from("schedules").select("id,title,team_id,starts_at,ask_confirmation,dm1_user,dm2_user").eq("org_id", state.org.id).eq("status", "published").gte("starts_at", from).lt("starts_at", to).order("starts_at");
     if (teamIds) q1 = q1.in("team_id", teamIds.length ? teamIds : none);
     const scheds = await must(q1);
     const ids = scheds.map((x) => x.id);
@@ -1275,7 +1275,7 @@ async function panorama(_, el, alive) {
     const used = new Set(as.map((a) => a.role_name || "Sem função"));
     let roles = [...new Set([...roleOrder.keys(), ...used])].filter((r) => used.has(r) || !ui.onlyFilled && roleOrder.has(r));
     if (ui.onlyFilled) roles = roles.filter((r) => used.has(r));
-    roles = roles.filter((r) => !/^vocal (masculino|feminino)$/i.test(r));   // funções antigas: o vocal agora é Vocal 1 a 5
+    roles = roles.filter((r) => !/^(vocal (masculino|feminino)|dm)$/i.test(r));   // funções antigas: o vocal agora é Vocal 1 a 5
     roles.sort((a, b) => (roleOrder.get(a) ?? 999) - (roleOrder.get(b) ?? 999) || a.localeCompare(b));
     const people_ = new Map();
     for (const a of as) { if (!people_.has(a.user_id)) people_.set(a.user_id, new Set()); people_.get(a.user_id).add(a.schedule_id); }
@@ -1288,10 +1288,15 @@ async function panorama(_, el, alive) {
       const sz = list.length > 1 ? (ui.compact ? 26 : 32) : (ui.compact ? 36 : 44);
       return `<button class="pcell" data-cell="${s.id}|${attr(r)}">${list.map((a) => `<span class="pav">${avatar(ppl.get(a.user_id), sz, false)}${dot(s, a)}</span>`).join("")}</button>`;
     };
+    // direção musical: não é uma função da escala, é a seleção de DM 1 e DM 2 de cada culto
+    const hasDm = scheds.some((s) => s.dm1_user || s.dm2_user);
+    const dmCell = (s) => { const ds = [[s.dm1_user, "DM1"], [s.dm2_user, "DM2"]].filter((x) => x[0]); return ds.length ? `<div class="pcell">${ds.map(([u, l]) => `<span class="pav">${avatar(ppl.get(u), ds.length > 1 ? (ui.compact ? 26 : 32) : (ui.compact ? 36 : 44), false)}<b class="dmtag">${l}</b></span>`).join("")}</div>` : `<div class="pcell empty"></div>`; };
+    const dmRow = hasDm ? `<div class="ph role">${icon("mic")}<span>DM</span></div>${scheds.map(dmCell).join("")}` : "";
     const grid = scheds.length ? `<div class="pgrid-wrap"><div class="pgrid" style="grid-template-columns:${rw}px repeat(${scheds.length},${cw}px);grid-auto-rows:${rh}px">
         <div class="ph corner">${icon("calendar")}</div>
         ${scheds.map((s) => `<button class="ph day${ymd(s.starts_at) === today ? " today" : ""}" data-open="${s.id}"><b>${fDay(s.starts_at)}</b><span>${esc(fDow(s.starts_at).replace(/\.$/, ""))}</span><small>${fTime(s.starts_at)}</small></button>`).join("")}
-        ${roles.map((r) => `<div class="ph role">${icon(roleIcon(r))}<span>${esc(r)}</span></div>${scheds.map((s) => cell(r, s)).join("")}`).join("")}</div></div>`
+        ${roles.map((r) => `<div class="ph role">${icon(roleIcon(r))}<span>${esc(r)}</span></div>${scheds.map((s) => cell(r, s)).join("")}`).join("")}
+        ${dmRow}</div></div>`
       : `<div class="card">${empty("bars", "Nenhuma escala neste período", "Troque o mês ou ajuste os filtros para ver as escalas publicadas.")}</div>`;
     const filtered = flt.h0 > 0 || flt.h1 < 24 || flt.user !== "all" || flt.dows.some((x) => !x);
     el.innerHTML = `<div class="pagehead"><a class="back" href="javascript:history.back()">${icon("chevronLeft")}</a><div class="grow"><h1 style="font-size:22px">Panorama de escalas</h1>
