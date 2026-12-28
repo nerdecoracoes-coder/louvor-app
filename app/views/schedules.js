@@ -1352,7 +1352,6 @@ async function panorama(_, el, alive) {
       const mq = tids.length ? await sb.from("team_members").select("user_id").in("team_id", tids) : { data: [] };
       for (const m of mq.error ? [] : mq.data || []) if (ppl.has(m.user_id) && !by.has(m.user_id)) by.set(m.user_id, new Set());
       const list = [...by.entries()].map(([u, set]) => ({ u, n: set.size })).sort((a, b) => (a.n === 0) - (b.n === 0) || (a.n === 0 ? 0 : b.n - a.n) || personName(ppl, a.u).localeCompare(personName(ppl, b.u)));
-      list.sort((a, b) => (b.n === 0) - (a.n === 0) || (a.n === 0 && b.n === 0 ? personName(ppl, a.u).localeCompare(personName(ppl, b.u)) : 0));
       const max = Math.max(1, ...list.map((x) => x.n)), zeros = list.filter((x) => x.n === 0).length;
       const row = (x) => `<div class="pnrow${x.n === 0 ? " zero" : ""}" data-n="${attr(personName(ppl, x.u).toLowerCase())}"><div class="row1">${avatar(ppl.get(x.u), 40, false)}<div class="who"><b class="ellipsis">${esc(personName(ppl, x.u))}</b>
         <small>${x.n === 0 ? "Sem nenhuma escala no mês" : `${x.n} ${x.n === 1 ? "escala" : "escalas"} no mês`}</small></div><span class="n">${x.n}</span></div>${x.n ? `<div class="bar" style="margin-top:8px"><i style="width:${Math.round((x.n / max) * 100)}%"></i></div>` : ""}</div>`;
