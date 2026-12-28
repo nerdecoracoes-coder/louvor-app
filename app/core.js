@@ -313,8 +313,13 @@ export function toast(msg, kind = "") {
   t.className = `toast ${kind}`;
   t.textContent = msg;
   document.body.appendChild(t);
-  setTimeout(() => t.classList.add("out"), 2600);
-  setTimeout(() => t.remove(), 3000);
+  // vários avisos ao mesmo tempo ficam um em cima do outro (empilhados), nunca sobrepostos
+  const old = [...document.querySelectorAll(".toast")].filter((x) => x !== t);
+  const h = t.getBoundingClientRect().height + 8;
+  for (const o of old) o.style.marginBottom = (parseFloat(o.style.marginBottom || "0") + h) + "px";
+  const ms = 2600 + Math.min(msg.length, 160) * 25;   // aviso mais longo fica mais tempo na tela
+  setTimeout(() => t.classList.add("out"), ms);
+  setTimeout(() => t.remove(), ms + 400);
 }
 export function errMsg(e) {
   if (String(e?.message).includes("only_admin_sets_leader")) return "Somente o administrador da igreja define os líderes.";
