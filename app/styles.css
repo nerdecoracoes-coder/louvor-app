@@ -1958,3 +1958,5 @@ button.rtl-i:active { background: rgba(var(--w), .05); }
 .reh-card.empty .ic { box-sizing: border-box; padding: 0; border-radius: 0; background: none; margin: 0; width: 18px; height: 18px; stroke-width: 1.8; }
 .reh-card.empty .reh-h .ic { color: #ffb040; }
 .reh-card.empty .btn .ic { color: inherit; }
+/* panorama: mostra todas as funções de uma vez (a página rola; só os dias rolam de lado) */
+.pgrid-wrap { max-height: none; overflow-y: visible; overflow-x: auto; }
