@@ -39,7 +39,8 @@ async function managedTeams() {
 const CP_KEY = "somos.copy";   // rascunho guardado enquanto a pessoa escolhe, no calendário, a escala a copiar
 // Vozes por música (Louvor): cada pessoa do vocal pode ter mais de uma função em cada música
 const VOICES = [["solista", "Solista"], ["ministro", "Ministro"], ["soprano", "Soprano"], ["contralto", "Contralto"], ["tenor", "Tenor"], ["volante", "Volante"]];
-const VOICE_OF_ROLE = { ministro: "ministro", soprano: "soprano", contralto: "contralto", tenor: "tenor", volante: "volante" };
+// "Vocal 1…5" são as posições; sem voz marcada por música, cada posição vale a voz antiga (nomes antigos continuam valendo para outras igrejas)
+const VOICE_OF_ROLE = { "vocal 1": "tenor", "vocal 2": "contralto", "vocal 3": "ministro", "vocal 4": "soprano", "vocal 5": "volante", ministro: "ministro", soprano: "soprano", contralto: "contralto", tenor: "tenor", volante: "volante" };
 const isVocalRole = (name) => { const n = (name || "").trim().toLowerCase(); return n in VOICE_OF_ROLE || n.startsWith("vocal"); };
 const SONG_SEL = "*,songs(id,title,artist,song_key,bpm,status,source,current_project_id,cover_url)";
 const mapSongs = (rows) => rows.map((s) => ({ id: s.id, instrumental: !!s.instrumental, song_id: s.song_id, title: s.songs?.title || s.title_snapshot, artist: s.songs?.artist || s.artist_snapshot, song_key: s.song_key, notes: s.notes, version_id: s.version_id || null, version_name: s.version_name || null, bpm: s.bpm ?? null, removed: !s.song_id || s.songs?.status === "removed" }));
@@ -1274,6 +1275,7 @@ async function panorama(_, el, alive) {
     const used = new Set(as.map((a) => a.role_name || "Sem função"));
     let roles = [...new Set([...roleOrder.keys(), ...used])].filter((r) => used.has(r) || !ui.onlyFilled && roleOrder.has(r));
     if (ui.onlyFilled) roles = roles.filter((r) => used.has(r));
+    roles = roles.filter((r) => !/^vocal (masculino|feminino)$/i.test(r));   // funções antigas: o vocal agora é Vocal 1 a 5
     roles.sort((a, b) => (roleOrder.get(a) ?? 999) - (roleOrder.get(b) ?? 999) || a.localeCompare(b));
     const people_ = new Map();
     for (const a of as) { if (!people_.has(a.user_id)) people_.set(a.user_id, new Set()); people_.get(a.user_id).add(a.schedule_id); }
