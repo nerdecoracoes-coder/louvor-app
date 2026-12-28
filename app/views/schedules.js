@@ -1194,6 +1194,7 @@ async function calendar(el, scope) {
     const a = e.target.closest('a[href^="#/escala/"]'); if (!a) return;
     e.preventDefault(); e.stopImmediatePropagation();
     const id = a.getAttribute("href").replace("#/escala/", "").split(/[/?]/)[0];
+    if (id === "nova") return toast("Aqui você escolhe uma escala que já existe para copiar. Para sair, toque em cancelar.", "err");   // o botão "Criar escala" do aviso não vale neste modo
     if (id === picking.scheduleId) return toast("Escolha outra escala, não esta que você está editando.", "err");
     const rep_ = teamHasRepertoire(state.orgTeams.find((t) => t.id === picking.team));
     const rq = await sb.from("schedule_rehearsals").select("id").eq("schedule_id", id).limit(1), srcHasReh = !rq.error && (rq.data || []).length > 0;
