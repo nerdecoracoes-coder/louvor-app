@@ -1336,7 +1336,7 @@ async function panorama(_, el, alive) {
     void allUsers; paint();
   };
 
-  el.addEventListener("click", (e) => {
+  el.addEventListener("click", async (e) => {
     const t = e.target;
     const m = t.closest("[data-m]"); if (m) { flt.month = new Date(flt.month.getFullYear(), flt.month.getMonth() + Number(m.dataset.m), 1, 12); draw(); return; }
     if (t.closest("#pfilter")) return filterPage();
@@ -1347,10 +1347,18 @@ async function panorama(_, el, alive) {
       const { as } = visible(cache.get(mkey()) || { scheds: [], as: [] });
       const by = new Map();
       for (const a of as) { if (!by.has(a.user_id)) by.set(a.user_id, new Set()); by.get(a.user_id).add(a.schedule_id); }
-      const list = [...by.entries()].map(([u, set]) => ({ u, n: set.size })).sort((a, b) => b.n - a.n || personName(ppl, a.u).localeCompare(personName(ppl, b.u)));
-      const max = Math.max(1, ...list.map((x) => x.n));
-      sheet(`<h3>Quem serviu em ${esc(fMonthYear(flt.month))}</h3><div class="pano">${list.map((x) => `<div><div class="row1">${avatar(ppl.get(x.u), 40, false)}<div class="who"><b class="ellipsis">${esc(personName(ppl, x.u))}</b>
-        <small>${x.n} ${x.n === 1 ? "escala" : "escalas"} no mês</small></div><span class="n">${x.n}</span></div><div class="bar" style="margin-top:8px"><i style="width:${Math.round((x.n / max) * 100)}%"></i></div></div>`).join("") || `<p class="muted small">Ninguém escalado neste período.</p>`}</div>`, { wide: true });
+      // quem é do time e não tem nenhuma escala no mês também entra na lista (em destaque)
+      const tids = teamIds || (state.orgTeams || []).map((x) => x.id);
+      const mq = tids.length ? await sb.from("team_members").select("user_id").in("team_id", tids) : { data: [] };
+      for (const m of mq.error ? [] : mq.data || []) if (ppl.has(m.user_id) && !by.has(m.user_id)) by.set(m.user_id, new Set());
+      const list = [...by.entries()].map(([u, set]) => ({ u, n: set.size })).sort((a, b) => (a.n === 0) - (b.n === 0) || (a.n === 0 ? 0 : b.n - a.n) || personName(ppl, a.u).localeCompare(personName(ppl, b.u)));
+      list.sort((a, b) => (b.n === 0) - (a.n === 0) || (a.n === 0 && b.n === 0 ? personName(ppl, a.u).localeCompare(personName(ppl, b.u)) : 0));
+      const max = Math.max(1, ...list.map((x) => x.n)), zeros = list.filter((x) => x.n === 0).length;
+      const row = (x) => `<div class="pnrow${x.n === 0 ? " zero" : ""}" data-n="${attr(personName(ppl, x.u).toLowerCase())}"><div class="row1">${avatar(ppl.get(x.u), 40, false)}<div class="who"><b class="ellipsis">${esc(personName(ppl, x.u))}</b>
+        <small>${x.n === 0 ? "Sem nenhuma escala no mês" : `${x.n} ${x.n === 1 ? "escala" : "escalas"} no mês`}</small></div><span class="n">${x.n}</span></div>${x.n ? `<div class="bar" style="margin-top:8px"><i style="width:${Math.round((x.n / max) * 100)}%"></i></div>` : ""}</div>`;
+      const sh = sheet(`<h3>Quem serviu em ${esc(fMonthYear(flt.month))}</h3>${zeros ? `<p class="small" style="margin-top:-6px"><span class="tag warn">${zeros} sem escala</span></p>` : ""}
+        ${list.length > 7 ? `<input class="psearch mb" id="pnq" type="search" placeholder="Buscar pelo nome" autocomplete="off">` : ""}<div class="pano" id="pnl">${list.map(row).join("") || `<p class="muted small">Ninguém escalado neste período.</p>`}</div>`);
+      sh.el.querySelector("#pnq")?.addEventListener("input", (e2) => { const q2 = e2.target.value.trim().toLowerCase(); sh.el.querySelectorAll("#pnl [data-n]").forEach((r) => { r.hidden = !!q2 && !r.dataset.n.includes(q2); }); });
       return;
     }
     const c = t.closest("[data-cell]");
