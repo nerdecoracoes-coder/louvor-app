@@ -1954,3 +1954,7 @@ button.rtl-i:active { background: rgba(var(--w), .05); }
 .vcard .vpl{font-size:15px;padding:8px 0}
 .vcard{margin-bottom:18px;border:1.5px solid rgba(var(--accent-rgb),.55);box-shadow:0 8px 22px rgba(0,0,0,.28)}
 .vmini{margin-bottom:16px}
+/* o card de ensaio vazio herdava o círculo grande do estado vazio da tela */
+.reh-card.empty .ic { box-sizing: border-box; padding: 0; border-radius: 0; background: none; margin: 0; width: 18px; height: 18px; stroke-width: 1.8; }
+.reh-card.empty .reh-h .ic { color: #ffb040; }
+.reh-card.empty .btn .ic { color: inherit; }
