@@ -1129,7 +1129,7 @@ async function calendar(el, scope) {
       const day = evs.filter((e) => ymd(e.starts_at) === key);
       return day.length ? (day.some((e) => sts.get(e.id) !== "ok") ? " sy" : " sg") : "";
     };
-    const pendDay = cev.filter((c) => !c.done && ymd(c.starts_at) === selDay);
+    const pendDay = picking ? [] : cev.filter((c) => !c.done && ymd(c.starts_at) === selDay);
     const cells = [];
     for (let i = 0; i < first.getDay(); i++) cells.push(`<div class="d out"></div>`);
     for (let d = 1; d <= last.getDate(); d++) {
