@@ -869,19 +869,23 @@ const DCACHE = new Map();   // dados já carregados da escala: trocar de aba rea
 async function detail(el, id, tab = "det", reuse = false) {
   const hit = reuse ? DCACHE.get(id) : null;
   if (!hit) el.innerHTML = spinner();
-  const s = hit ? hit.s : await must(sb.from("schedules").select("*,teams(*)").eq("id", id).maybeSingle());
-  if (!s) { el.innerHTML = empty("alert", "Escala não encontrada", "Ela pode ter sido excluída ou ainda é um rascunho."); return; }
-  const showCues = roteiroOn(s.teams);
-  const stage = hit ? hit.stage : await loadStage(s.team_id);
-  const [assigns, songs, ppl, cues, rehs, vq] = hit ? hit.all : await Promise.all([
+  // tudo é pedido ao mesmo tempo (antes eram três idas e voltas em sequência)
+  const pRest = hit ? null : Promise.all([
     must(sb.from("schedule_assignments").select("*").eq("schedule_id", id)),
     must(sb.from("schedule_songs").select("*,songs(id,status,current_project_id,cover_url,youtube_url,chords_url,bpm,duration_sec,song_key)").eq("schedule_id", id).order("position")),
     people(),
-    showCues ? sb.from("schedule_cues").select("id").eq("schedule_id", id).then((r) => r.data || []) : Promise.resolve([]),
+    sb.from("schedule_cues").select("id").eq("schedule_id", id).then((r) => r.data || []),
     sb.from("schedule_rehearsals").select("id,starts_at,notes").eq("schedule_id", id).order("starts_at").then((r) => r.data || []),
     sb.from("schedule_song_voices").select("schedule_song_id,user_id,voices").eq("schedule_id", id),
   ]);
-  DCACHE.set(id, { s, stage, all: [assigns, songs, ppl, cues, rehs, vq] });
+  if (pRest) pRest.catch(() => {});
+  const s = hit ? hit.s : await must(sb.from("schedules").select("*,teams(*)").eq("id", id).maybeSingle());
+  if (!s) { el.innerHTML = empty("alert", "Escala não encontrada", "Ela pode ter sido excluída ou ainda é um rascunho."); return; }
+  const showCues = roteiroOn(s.teams);
+  const [stage, all] = hit ? [hit.stage, hit.all] : await Promise.all([loadStage(s.team_id), pRest]);
+  const [assigns, songs, ppl, cues0, rehs, vq] = all;
+  const cues = showCues ? cues0 : [];
+  DCACHE.set(id, { s, stage, all: [assigns, songs, ppl, cues0, rehs, vq] });
   const manage = canManageTeam(s.team_id);
   const mine = assigns.filter((a) => a.user_id === state.user.id);
   // vozes por música (Louvor); sem registro, vale a função antiga da pessoa em todas as músicas

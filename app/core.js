@@ -581,10 +581,14 @@ export function matchRoute(path) {
 
 // ---------------------------------------------------------------- pessoas da organização (cache por org)
 let peopleCache = { org: null, at: 0, map: new Map() };
-export function invalidatePeople() { peopleCache.at = 0; }
+export function invalidatePeople() { peopleCache.at = 0; }  // força nova busca (a lista antiga só é usada quando a busca está em andamento)
 export async function people(force = false) {
   if (!state.org) return new Map();
-  if (!force && peopleCache.org === state.org.id && Date.now() - peopleCache.at < 60_000) return peopleCache.map;
+  if (!force && peopleCache.org === state.org.id) {
+    const age = Date.now() - peopleCache.at;
+    if (age < 60_000) return peopleCache.map;
+    if (peopleCache.at && age < 30 * 60_000) { if (!peopleCache.busy) { peopleCache.busy = true; people(true).catch(() => {}).finally(() => { peopleCache.busy = false; }); } return peopleCache.map; }
+  }
   const om = await must(sb.from("org_members").select("user_id,role,display_name,birth_date,joined_at").eq("org_id", state.org.id));
   const ids = om.map((m) => m.user_id);
   const pr = ids.length ? await must(sb.from("profiles").select("id,full_name,avatar_url,phone,birth_date,city").in("id", ids)) : [];

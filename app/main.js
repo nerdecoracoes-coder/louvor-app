@@ -298,7 +298,7 @@ async function render() {
   const ready = () => view.children.length > 1 || (view.firstElementChild && !view.firstElementChild.classList.contains("spin"));
   const obs = new MutationObserver(() => { if (ready()) swap(); });
   obs.observe(view, { childList: true });
-  const timer = setTimeout(swap, 450);
+  const timer = setTimeout(swap, 180);
   document.body.classList.toggle("in-chat", /^\/chat\/.+/.test(path));
   applyOrgTheme();
   const token = (current = {});
