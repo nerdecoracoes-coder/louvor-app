@@ -63,7 +63,7 @@ export async function renderArt({ ev, cues, src }) {
   const logo = state.org?.logo_url ? await loadImg(state.org.logo_url) : null;
   ctx.textBaseline = "alphabetic";
   let y = 44;
-  const rowH1 = 52, midY = y + rowH1 / 2;
+  const rowH1 = 58, midY = y + rowH1 / 2;
   // direita: Produzido por [ícone] Somos
   ctx.save(); ctx.shadowColor = "rgba(0,0,0,.45)"; ctx.shadowBlur = 10;
   ctx.font = F(800, 30); const sw = ctx.measureText("Somos").width;
@@ -83,8 +83,8 @@ export async function renderArt({ ev, cues, src }) {
     const k = Math.max(rowH1 / logo.width, rowH1 / logo.height); ctx.drawImage(logo, 70 + R - (logo.width * k) / 2, midY - (logo.height * k) / 2, logo.width * k, logo.height * k); ctx.restore();
     nx = 70 + rowH1 + 14;
   }
-  if (state.org?.name) { ctx.fillStyle = "#fff"; ctx.font = F(800, 28); ctx.fillText(fit(ctx, state.org.name, leftMax - nx), nx, midY + 10); }
-  y += rowH1 + 8;
+  if (state.org?.name) { ctx.fillStyle = "#fff"; ctx.font = F(800, 42); ctx.fillText(fit(ctx, state.org.name, leftMax - nx), nx, midY + 15); }
+  y += rowH1 + 4;
 
   // nome do culto
   ctx.fillStyle = "#fff"; ctx.font = F(800, 50);
