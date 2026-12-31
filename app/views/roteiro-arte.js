@@ -109,20 +109,20 @@ export async function renderArt({ ev, cues, src }) {
   const timeW = (px) => (ctx.font = F(800, px), ctx.measureText("00:00").width + 36);
   const layout = (rowH) => {
     const px = Math.round(rowH * 0.46), tx = 70 + timeW(px);
-    return { px, tx, two: cues.map((q) => !!q.responsible) };   // o responsável fica sempre embaixo do nome do momento
+    return { px, tx, two: cues.map((q) => (q.responsible ? 1 : 0) + (String(q.notes || "").trim() ? 1 : 0)) };   // linhas extras: responsável e observação ficam embaixo do nome do momento
   };
   let rowH = Math.max(64, Math.min(104, (bottom - y) / n)), L = layout(rowH);
-  for (let k = 0; k < 2; k++) { const units = L.two.reduce((u, t) => u + (t ? 1.5 : 1), 0) + (cues.length ? 0 : 1); rowH = Math.max(64, Math.min(104, (bottom - y) / units)); L = layout(rowH); }
-  const total = () => L.two.reduce((u, t) => u + (t ? 1.5 : 1), 0) * rowH;
+  for (let k = 0; k < 2; k++) { const units = L.two.reduce((u, t) => u + 1 + 0.5 * t, 0) + (cues.length ? 0 : 1); rowH = Math.max(64, Math.min(104, (bottom - y) / units)); L = layout(rowH); }
+  const total = () => L.two.reduce((u, t) => u + 1 + 0.5 * t, 0) * rowH;
   for (let k = 0; k < 14 && total() > bottom - y && rowH > 48; k++) { rowH *= 0.94; L = layout(rowH); }   // garante que todos os itens caibam
   const { px, tx } = L;
   ctx.strokeStyle = "rgba(255,255,255,.16)"; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(70, y); ctx.lineTo(W - 70, y); ctx.stroke();
   let shown = 0;
   for (const [i, q] of cues.entries()) {
-    const two = L.two[i], rh = two ? rowH * 1.5 : rowH;
+    const two = L.two[i], rh = rowH * (1 + 0.5 * two);
     if (y + rh > bottom + 4) break;
-    const base = y + rh * (two ? 0.4 : 0.5) + px * 0.35;
+    const base = y + rowH * (0.5 + 0.1 * two) + px * 0.35;
     ctx.fillStyle = "#fff"; ctx.globalAlpha = 0.75; ctx.font = F(800, px); ctx.fillText(hm(q.at_time) || "–", 70, base); ctx.globalAlpha = 1;
     // duração no fim da linha, alinhada à direita
     let right = W - 70;
@@ -131,11 +131,12 @@ export async function renderArt({ ev, cues, src }) {
     ctx.font = F(600, px);
     if (two) {
       ctx.fillText(fit(ctx, q.title, room), tx, base);
-      ctx.font = F(500, Math.round(px * 0.8)); ctx.globalAlpha = 0.7; ctx.fillText(fit(ctx, q.responsible, W - 70 - tx), tx, base + px * 0.95); ctx.globalAlpha = 1;
+      let yy = base + px * 0.95;
+      if (q.responsible) { ctx.font = F(500, Math.round(px * 0.8)); ctx.globalAlpha = 0.7; ctx.fillText(fit(ctx, q.responsible, W - 70 - tx), tx, yy); ctx.globalAlpha = 1; yy += px * 0.95; }
+      const nt = String(q.notes || "").replace(/\s+/g, " ").trim();
+      if (nt) { ctx.font = F(400, Math.round(px * 0.7)); ctx.globalAlpha = 0.6; ctx.fillText(fit(ctx, nt, W - 70 - tx), tx, yy); ctx.globalAlpha = 1; }
     } else {
-      ctx.font = F(500, Math.round(px * 0.8)); const respW = q.responsible ? ctx.measureText(" · " + q.responsible).width : 0; ctx.font = F(600, px);
-      const label = fit(ctx, q.title, Math.max(room - respW, room * 0.55)); ctx.fillText(label, tx, base);
-      if (q.responsible) { const lw = ctx.measureText(label).width; ctx.font = F(500, Math.round(px * 0.8)); ctx.globalAlpha = 0.7; ctx.fillText(" · " + q.responsible, tx + lw, base); ctx.globalAlpha = 1; }
+      ctx.font = F(600, px); ctx.fillText(fit(ctx, q.title, room), tx, base);
     }
     y += rh; ctx.beginPath(); ctx.moveTo(70, y); ctx.lineTo(W - 70, y); ctx.stroke(); shown++;
   }
