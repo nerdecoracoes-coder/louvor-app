@@ -461,6 +461,26 @@ export async function blocksWidget(box, { compact }) {
       e.preventDefault();
       const all = form.allday.checked;
       if (form.end.value < form.start.value) return toast("A data final precisa ser depois da inicial.", "err");
+      // quem já foi escalado nesses dias não pode mais bloquear: precisa procurar troca ou falar com o líder
+      let taken = [];
+      try {
+        const a = new Date(`${form.start.value}T00:00:00`).toISOString(), b = new Date(`${form.end.value}T23:59:59`).toISOString();
+        const rows = await must(sb.from("schedule_assignments").select("schedule_id,team_id,schedules!inner(id,title,starts_at,ends_at,status)")
+          .eq("user_id", state.user.id).gte("schedules.starts_at", a).lte("schedules.starts_at", b));
+        const seen = new Set();
+        taken = rows.filter((r) => r.schedules && r.schedules.status !== "cancelled" && (!teamId || r.team_id === teamId) && !seen.has(r.schedule_id) && seen.add(r.schedule_id)
+          && (all || (() => { const t = fTime(r.schedules.starts_at); return t >= form.st.value && t <= form.et.value; })()))
+          .map((r) => r.schedules).sort((x, y) => x.starts_at.localeCompare(y.starts_at));
+      } catch { /* sem checagem: segue */ }
+      if (taken.length) {
+        s.close();
+        const w = sheet(`<h3>Você já está escalado(a)</h3>
+          <p class="small muted">Não é possível marcar indisponibilidade em dias em que você já foi escalado(a). Procure alguém para trocar de escala com você e, em último caso, fale com o líder do time.</p>
+          <div class="list mb">${taken.map((x) => `<div class="li"><div class="grow"><b>${esc(x.title || "Escala")}</b><div class="small muted">${esc(fDate(x.starts_at))} · ${esc(fTime(x.starts_at))}</div></div></div>`).join("")}</div>
+          <button class="btn primary block" id="okw">Entendi</button>`);
+        w.el.querySelector("#okw").onclick = () => w.close();
+        return;
+      }
       const { error } = await sb.from("unavailability").insert({ org_id: state.org.id, user_id: state.user.id, start_date: form.start.value, end_date: form.end.value,
         all_day: all, start_time: all ? null : form.st.value, end_time: all ? null : form.et.value, note: form.note.value || null, ...(teamId ? { team_id: teamId } : {}) });
       if (error) return toast(errMsg(error), "err");
