@@ -97,15 +97,16 @@ export async function renderArt({ ev, cues, src }) {
   const d = new Date(ev.starts_at), dd = String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0");
   const wd = new Intl.DateTimeFormat("pt-BR", { weekday: "short" }).format(d).replace(".", ""), hh = d.getHours(), mm = d.getMinutes();
   const tm = mm ? `${hh}h${String(mm).padStart(2, "0")}` : `${hh}h`;
-  let x = 70; const ph = 42;
+  const ph = 36;
+  ctx.fillStyle = "#fff"; ctx.font = F(800, 36); ctx.fillText("Roteiro", 70, y + 30);
+  let x = 70 + ctx.measureText("Roteiro").width + 24;
   for (const [txt, filled] of [[dd, true], [wd, false], [tm, true]]) {
-    ctx.font = F(700, 24); const w = ctx.measureText(txt).width + 34;
+    ctx.font = F(700, 21); const w = ctx.measureText(txt).width + 28;
     ctx.beginPath(); ctx.roundRect(x, y, w, ph, ph / 2);
     if (filled) { ctx.fillStyle = accent; ctx.fill(); ctx.fillStyle = "#fff"; } else { ctx.lineWidth = 3; ctx.strokeStyle = accent; ctx.stroke(); ctx.fillStyle = "#fff"; }
-    ctx.fillText(txt, x + 17, y + 29); x += w + 12;
+    ctx.fillText(txt, x + 14, y + 26); x += w + 10;
   }
-  ctx.fillStyle = "#fff"; ctx.globalAlpha = 0.75; ctx.font = F(700, 28); ctx.textAlign = "right"; ctx.fillText("Roteiro", W - 70, y + 30); ctx.textAlign = "left"; ctx.globalAlpha = 1;
-  y += ph + 22;
+  y += ph + 18;
 
   // roteiro
   const bottom = H - 70, n = Math.max(1, cues.length);
