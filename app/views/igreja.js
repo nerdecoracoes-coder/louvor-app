@@ -172,10 +172,10 @@ async function openEvent(e, ppl, again) {
   const sch = serv.length ? await sb.from("schedules").select("id,title,starts_at,team_id,church_event_id,status").in("team_id", serv.map((x) => x.team_id)).gte("starts_at", new Date(new Date(e.starts_at).getTime() - 36e5 * 30).toISOString()).lte("starts_at", new Date(new Date(e.starts_at).getTime() + 36e5 * 30).toISOString()).then((r) => (r.error ? [] : r.data || [])) : [];
   const teamState = serv.map((x) => {
     const linked = sch.find((c) => c.team_id === x.team_id && c.church_event_id === e.id);
-    const same = linked ? null : sch.find((c) => c.team_id === x.team_id && !c.church_event_id && day(c.starts_at) === day(e.starts_at));
+    const same = linked ? null : sch.find((c) => c.team_id === x.team_id && !c.church_event_id && new Date(c.starts_at).getTime() === new Date(e.starts_at).getTime());
     return { team: x, linked, same };
   }).filter((t) => t.linked || t.same);
-  const todo = pend.filter((p) => p.event_id === e.id && state.leaderOf.has(p.team_id));   // só o líder do ministério cria a escala; coordenador da agenda não
+  const todo = pend.filter((p) => p.event_id === e.id && state.leaderOf.has(p.team_id) && !teamState.some((t) => t.same && t.team.team_id === p.team_id));   // só o líder do ministério cria a escala; coordenador da agenda não
   const s = sheet(`<h3>${esc(e.title)}</h3>
     ${e.kind ? `<p><span class="tag soft">${esc(kindLabel(e.kind))}</span></p>` : ""}
     <p class="row gap-s muted">${icon("calendar")}${esc(fDateLong(e.starts_at))} às ${fTime(e.starts_at)}${e.ends_at ? ` até ${fTime(e.ends_at)}` : ""}</p>
@@ -183,7 +183,7 @@ async function openEvent(e, ppl, again) {
     ${e.location ? `<p class="row gap-s muted">${icon("pin")}${esc(e.location)}</p>` : ""}
     ${e.description ? `<p>${esc(e.description)}</p>` : ""}
     ${serv.length ? `<p class="small muted mt">Ministérios de serviço</p><div class="chips" style="flex-wrap:wrap">${serv.map((x) => `<span class="chip">${esc(x.teams?.name || "")}</span>`).join("")}</div>` : ""}
-    ${teamState.length ? `<div class="list mt">${teamState.map((t) => `<div class="li"><span class="grow"><span class="t">${esc(t.team.teams?.name || "")}</span><span class="s">${t.linked ? "Escala já criada para este evento" : `Já existe uma escala deste time no mesmo dia (${esc(fTime((t.same).starts_at))}), ainda separada do evento`}</span></span>
+    ${teamState.length ? `<div class="list mt">${teamState.map((t) => `<div class="li"><span class="grow"><span class="t">${esc(t.team.teams?.name || "")}</span><span class="s">${t.linked ? "Escala já criada para este evento" : `Você já fez a escala «${esc(t.same.title)}» para este dia e horário. Quer unificar com o pedido da igreja?`}</span></span>
       ${t.linked ? `<a class="btn ghost sm" href="#/escala/${t.linked.id}" data-close>Abrir</a>` : `${canManageTeam(t.team.team_id) ? `<button class="btn primary sm" data-unify="${t.same.id}">Unificar</button>` : `<a class="btn ghost sm" href="#/escala/${t.same.id}" data-close>Ver</a>`}`}</div>`).join("")}</div>` : ""}
     ${todo.map((p) => `<a class="btn primary block mt" href="#/escala/nova/${p.team_id}?evento=${e.id}" data-close>${icon("plus")} Criar a escala de ${esc(p.team_name)}</a>`).join("")}
     ${canEditAgenda() ? `<div class="row gap mt"><button class="btn ghost sm" data-edit>${icon("edit")} Editar</button><button class="btn danger sm" data-del>${icon("trash")} Excluir</button></div>` : ""}`);
