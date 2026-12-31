@@ -84,14 +84,14 @@ export async function renderArt({ ev, cues, src }) {
     nx = 70 + rowH1 + 14;
   }
   if (state.org?.name) { ctx.fillStyle = "#fff"; ctx.font = F(800, 28); ctx.fillText(fit(ctx, state.org.name, leftMax - nx), nx, midY + 10); }
-  y += rowH1 + 30;
+  y += rowH1 + 8;
 
   // nome do culto
   ctx.fillStyle = "#fff"; ctx.font = F(800, 50);
   const lines = wrapLines(ctx, ev.title, 940, 2);
   y += 40;
   for (const l of lines) { ctx.fillText(l, 70, y); y += 56; }
-  y -= 56 - 14;
+  y -= 56 - 44;
 
   // data, dia e horário (esquerda) e a palavra Roteiro (direita)
   const d = new Date(ev.starts_at), dd = String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0");
