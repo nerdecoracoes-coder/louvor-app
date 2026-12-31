@@ -188,7 +188,7 @@ async function openEvent(e, ppl, again) {
     ${todo.map((p) => `<a class="btn primary block mt" href="#/escala/nova/${p.team_id}?evento=${e.id}" data-close>${icon("plus")} Criar a escala de ${esc(p.team_name)}</a>`).join("")}
     ${canEditAgenda() ? `<div class="row gap mt"><button class="btn ghost sm" data-edit>${icon("edit")} Editar</button><button class="btn danger sm" data-del>${icon("trash")} Excluir</button></div>` : ""}`);
   s.el.querySelectorAll("[data-unify]").forEach((b) => b.addEventListener("click", async () => {
-    busy(b); const r = await sb.from("schedules").update({ church_event_id: e.id }).eq("id", b.dataset.unify);
+    busy(b); const r = await sb.from("schedules").update({ church_event_id: e.id, title: e.title }).eq("id", b.dataset.unify);
     if (r.error) { busy(b, false); return toast(errMsg(r.error), "err"); }
     toast("Escala unificada com este evento."); s.close(); openEvent(e, ppl, again);
   }));
@@ -303,6 +303,7 @@ async function eventForm(again, ev = null, picked = [], day = null) {
           if (!dup.error && (dup.data || []).length) { skipped++; continue; }
         }
         if (id) await must(sb.from("church_events").update(row).eq("id", id));
+        if (id && ev) await sb.from("schedules").update({ title: row.title }).eq("church_event_id", id);   // escalas unificadas seguem o nome da agenda
         else id = (await must(sb.from("church_events").insert({ ...row, org_id: state.org.id, created_by: state.user.id }).select("id").single())).id;
         { const have = (await sb.from("church_event_directors").select("user_id").eq("event_id", id)).data || [];
           const gone = have.map((x) => x.user_id).filter((u) => !chosenDirs.includes(u)), fresh = chosenDirs.filter((u) => !have.some((x) => x.user_id === u));
