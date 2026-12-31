@@ -58,53 +58,56 @@ export async function renderArt({ ev, cues, src }) {
   g.addColorStop(0, `rgba(5,10,25,${0.25 + extra})`); g.addColorStop(0.3, `rgba(5,10,25,${0.4 + extra})`); g.addColorStop(1, `rgba(5,10,25,${0.7 + extra * 0.5})`);
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
 
-  // marca Somos (canto de cima): "Produzido por" + ícone + nome
+  // cabeçalho compacto: linha 1 = igreja (esquerda) e "Produzido por Somos" (direita); linha 2 = culto; linha 3 = data, dia, horário
   const mark = await loadImg(new URL("../../icon-192.png", import.meta.url).href, false);
-  { const ih = 52, bx = 70, by = 36;
-    ctx.save(); ctx.shadowColor = "rgba(0,0,0,.45)"; ctx.shadowBlur = 14; ctx.shadowOffsetY = 2;
-    ctx.fillStyle = "rgba(255,255,255,.9)"; ctx.font = F(500, 22); ctx.fillText("Produzido por", bx, by + 20);
-    const iy = by + 30;
-    if (mark) { ctx.save(); ctx.beginPath(); ctx.roundRect(bx, iy, ih, ih, 14); ctx.clip(); ctx.drawImage(mark, bx, iy, ih, ih); ctx.restore(); }
-    ctx.fillStyle = "#fff"; ctx.font = F(800, 42); ctx.fillText("Somos", bx + ih + 12, iy + 39); ctx.restore(); }
-
-  // igreja: logotipo (se cadastrado) e nome em destaque
-  let y = 150;
   const logo = state.org?.logo_url ? await loadImg(state.org.logo_url) : null;
+  ctx.textBaseline = "alphabetic";
+  let y = 44;
+  const rowH1 = 52, midY = y + rowH1 / 2;
+  // direita: Produzido por [ícone] Somos
+  ctx.save(); ctx.shadowColor = "rgba(0,0,0,.45)"; ctx.shadowBlur = 10;
+  ctx.font = F(800, 30); const sw = ctx.measureText("Somos").width;
+  const ih = 40, rx = W - 70;
+  ctx.fillStyle = "#fff"; ctx.fillText("Somos", rx - sw, midY + 11);
+  const ix = rx - sw - 10 - ih;
+  if (mark) { ctx.save(); ctx.beginPath(); ctx.roundRect(ix, midY - ih / 2, ih, ih, 11); ctx.clip(); ctx.drawImage(mark, ix, midY - ih / 2, ih, ih); ctx.restore(); }
+  ctx.font = F(500, 20); const pw = ctx.measureText("Produzido por").width;
+  ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.fillText("Produzido por", ix - 10 - pw, midY + 7);
+  const leftMax = ix - 10 - pw - 24;
+  ctx.restore();
+  // esquerda: logotipo e nome da igreja
   let nx = 70;
   if (logo) {
-    ctx.save(); ctx.beginPath(); ctx.arc(70 + 36, y + 36, 36, 0, Math.PI * 2); ctx.closePath(); ctx.fillStyle = "#fff"; ctx.fill(); ctx.clip();
-    const s = Math.max(72 / logo.width, 72 / logo.height); ctx.drawImage(logo, 70 + 36 - (logo.width * s) / 2, y + 36 - (logo.height * s) / 2, logo.width * s, logo.height * s); ctx.restore();
-    nx = 70 + 72 + 20;
+    const R = rowH1 / 2;
+    ctx.save(); ctx.beginPath(); ctx.arc(70 + R, midY, R, 0, Math.PI * 2); ctx.closePath(); ctx.fillStyle = "#fff"; ctx.fill(); ctx.clip();
+    const k = Math.max(rowH1 / logo.width, rowH1 / logo.height); ctx.drawImage(logo, 70 + R - (logo.width * k) / 2, midY - (logo.height * k) / 2, logo.width * k, logo.height * k); ctx.restore();
+    nx = 70 + rowH1 + 14;
   }
-  if (state.org?.name) {
-    ctx.fillStyle = "#fff"; ctx.textBaseline = "alphabetic"; ctx.font = F(800, 34);
-    const nl = wrapLines(ctx, state.org.name, W - 70 - nx, 2), lh = 42, top = y + 36 - ((nl.length - 1) * lh) / 2 + 12;
-    nl.forEach((l, i) => ctx.fillText(l, nx, top + i * lh));
-    ctx.fillStyle = accent; ctx.beginPath(); ctx.roundRect(nx, top + (nl.length - 1) * lh + 16, 64, 5, 3); ctx.fill();
-  }
-  y += 72 + 78;
+  if (state.org?.name) { ctx.fillStyle = "#fff"; ctx.font = F(800, 28); ctx.fillText(fit(ctx, state.org.name, leftMax - nx), nx, midY + 10); }
+  y += rowH1 + 30;
 
   // nome do culto
-  ctx.fillStyle = "#fff"; ctx.textBaseline = "alphabetic"; ctx.font = F(800, 56);
+  ctx.fillStyle = "#fff"; ctx.font = F(800, 50);
   const lines = wrapLines(ctx, ev.title, 940, 2);
-  for (const l of lines) { ctx.fillText(l, 70, y); y += 64; }
-  y += 2;
+  y += 40;
+  for (const l of lines) { ctx.fillText(l, 70, y); y += 56; }
+  y -= 56 - 14;
 
-  // data, dia e horário
+  // data, dia e horário (esquerda) e a palavra Roteiro (direita)
   const d = new Date(ev.starts_at), dd = String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0");
   const wd = new Intl.DateTimeFormat("pt-BR", { weekday: "short" }).format(d).replace(".", ""), hh = d.getHours(), mm = d.getMinutes();
   const tm = mm ? `${hh}h${String(mm).padStart(2, "0")}` : `${hh}h`;
-  let x = 70;
+  let x = 70; const ph = 42;
   for (const [txt, filled] of [[dd, true], [wd, false], [tm, true]]) {
-    ctx.font = F(700, 28); const w = ctx.measureText(txt).width + 44, h = 52;
-    ctx.beginPath(); ctx.roundRect(x, y, w, h, 26);
+    ctx.font = F(700, 24); const w = ctx.measureText(txt).width + 34;
+    ctx.beginPath(); ctx.roundRect(x, y, w, ph, ph / 2);
     if (filled) { ctx.fillStyle = accent; ctx.fill(); ctx.fillStyle = "#fff"; } else { ctx.lineWidth = 3; ctx.strokeStyle = accent; ctx.stroke(); ctx.fillStyle = "#fff"; }
-    ctx.fillText(txt, x + 22, y + 36); x += w + 14;
+    ctx.fillText(txt, x + 17, y + 29); x += w + 12;
   }
-  y += 52 + 70;
+  ctx.fillStyle = "#fff"; ctx.globalAlpha = 0.75; ctx.font = F(700, 28); ctx.textAlign = "right"; ctx.fillText("Roteiro", W - 70, y + 30); ctx.textAlign = "left"; ctx.globalAlpha = 1;
+  y += ph + 22;
 
   // roteiro
-  ctx.fillStyle = "#fff"; ctx.font = F(800, 44); ctx.fillText("Roteiro", 70, y); y += 24;
   const bottom = H - 70, n = Math.max(1, cues.length);
   const timeW = (px) => (ctx.font = F(800, px), ctx.measureText("00:00").width + 36);
   const layout = (rowH) => {
