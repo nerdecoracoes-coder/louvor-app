@@ -60,35 +60,35 @@ export async function renderArt({ ev, cues, src }) {
 
   // marca Somos (canto de cima): "Produzido por" + ícone + nome
   const mark = await loadImg(new URL("../../icon-192.png", import.meta.url).href, false);
-  { const ih = 78, bx = 70, by = 56;
+  { const ih = 52, bx = 70, by = 36;
     ctx.save(); ctx.shadowColor = "rgba(0,0,0,.45)"; ctx.shadowBlur = 14; ctx.shadowOffsetY = 2;
-    ctx.fillStyle = "rgba(255,255,255,.9)"; ctx.font = F(500, 32); ctx.fillText("Produzido por", bx, by + 28);
-    const iy = by + 44;
-    if (mark) { ctx.save(); ctx.beginPath(); ctx.roundRect(bx, iy, ih, ih, 20); ctx.clip(); ctx.drawImage(mark, bx, iy, ih, ih); ctx.restore(); }
-    ctx.fillStyle = "#fff"; ctx.font = F(800, 62); ctx.fillText("Somos", bx + ih + 16, iy + 58); ctx.restore(); }
+    ctx.fillStyle = "rgba(255,255,255,.9)"; ctx.font = F(500, 22); ctx.fillText("Produzido por", bx, by + 20);
+    const iy = by + 30;
+    if (mark) { ctx.save(); ctx.beginPath(); ctx.roundRect(bx, iy, ih, ih, 14); ctx.clip(); ctx.drawImage(mark, bx, iy, ih, ih); ctx.restore(); }
+    ctx.fillStyle = "#fff"; ctx.font = F(800, 42); ctx.fillText("Somos", bx + ih + 12, iy + 39); ctx.restore(); }
 
   // igreja: logotipo (se cadastrado) e nome em destaque
-  let y = 250;
+  let y = 150;
   const logo = state.org?.logo_url ? await loadImg(state.org.logo_url) : null;
   let nx = 70;
   if (logo) {
-    ctx.save(); ctx.beginPath(); ctx.arc(70 + 70, y + 70, 70, 0, Math.PI * 2); ctx.closePath(); ctx.fillStyle = "#fff"; ctx.fill(); ctx.clip();
-    const s = Math.max(140 / logo.width, 140 / logo.height); ctx.drawImage(logo, 70 + 70 - (logo.width * s) / 2, y + 70 - (logo.height * s) / 2, logo.width * s, logo.height * s); ctx.restore();
-    nx = 70 + 140 + 28;
+    ctx.save(); ctx.beginPath(); ctx.arc(70 + 36, y + 36, 36, 0, Math.PI * 2); ctx.closePath(); ctx.fillStyle = "#fff"; ctx.fill(); ctx.clip();
+    const s = Math.max(72 / logo.width, 72 / logo.height); ctx.drawImage(logo, 70 + 36 - (logo.width * s) / 2, y + 36 - (logo.height * s) / 2, logo.width * s, logo.height * s); ctx.restore();
+    nx = 70 + 72 + 20;
   }
   if (state.org?.name) {
-    ctx.fillStyle = "#fff"; ctx.textBaseline = "alphabetic"; ctx.font = F(800, 56);
-    const nl = wrapLines(ctx, state.org.name, W - 70 - nx, 2), lh = 66, top = y + 70 - ((nl.length - 1) * lh) / 2 + 6;
+    ctx.fillStyle = "#fff"; ctx.textBaseline = "alphabetic"; ctx.font = F(800, 34);
+    const nl = wrapLines(ctx, state.org.name, W - 70 - nx, 2), lh = 42, top = y + 36 - ((nl.length - 1) * lh) / 2 + 12;
     nl.forEach((l, i) => ctx.fillText(l, nx, top + i * lh));
-    ctx.fillStyle = accent; ctx.beginPath(); ctx.roundRect(nx, top + (nl.length - 1) * lh + 34, 96, 7, 4); ctx.fill();
+    ctx.fillStyle = accent; ctx.beginPath(); ctx.roundRect(nx, top + (nl.length - 1) * lh + 16, 64, 5, 3); ctx.fill();
   }
-  y += 140 + 120;
+  y += 72 + 78;
 
   // nome do culto
-  ctx.fillStyle = "#fff"; ctx.textBaseline = "alphabetic"; ctx.font = F(800, 88);
-  const lines = wrapLines(ctx, ev.title, 940, 3);
-  for (const l of lines) { ctx.fillText(l, 70, y); y += 100; }
-  y += 10;
+  ctx.fillStyle = "#fff"; ctx.textBaseline = "alphabetic"; ctx.font = F(800, 56);
+  const lines = wrapLines(ctx, ev.title, 940, 2);
+  for (const l of lines) { ctx.fillText(l, 70, y); y += 64; }
+  y += 2;
 
   // data, dia e horário
   const d = new Date(ev.starts_at), dd = String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0");
@@ -96,25 +96,25 @@ export async function renderArt({ ev, cues, src }) {
   const tm = mm ? `${hh}h${String(mm).padStart(2, "0")}` : `${hh}h`;
   let x = 70;
   for (const [txt, filled] of [[dd, true], [wd, false], [tm, true]]) {
-    ctx.font = F(700, 46); const w = ctx.measureText(txt).width + 70, h = 84;
-    ctx.beginPath(); ctx.roundRect(x, y, w, h, 42);
-    if (filled) { ctx.fillStyle = accent; ctx.fill(); ctx.fillStyle = "#fff"; } else { ctx.lineWidth = 4; ctx.strokeStyle = accent; ctx.stroke(); ctx.fillStyle = "#fff"; }
-    ctx.fillText(txt, x + 35, y + 58); x += w + 22;
+    ctx.font = F(700, 28); const w = ctx.measureText(txt).width + 44, h = 52;
+    ctx.beginPath(); ctx.roundRect(x, y, w, h, 26);
+    if (filled) { ctx.fillStyle = accent; ctx.fill(); ctx.fillStyle = "#fff"; } else { ctx.lineWidth = 3; ctx.strokeStyle = accent; ctx.stroke(); ctx.fillStyle = "#fff"; }
+    ctx.fillText(txt, x + 22, y + 36); x += w + 14;
   }
-  y += 84 + 105;
+  y += 52 + 70;
 
   // roteiro
-  ctx.fillStyle = "#fff"; ctx.font = F(800, 56); ctx.fillText("Roteiro", 70, y); y += 30;
-  const bottom = H - 110, n = Math.max(1, cues.length);
+  ctx.fillStyle = "#fff"; ctx.font = F(800, 44); ctx.fillText("Roteiro", 70, y); y += 24;
+  const bottom = H - 70, n = Math.max(1, cues.length);
   const timeW = (px) => (ctx.font = F(800, px), ctx.measureText("00:00").width + 36);
   const layout = (rowH) => {
     const px = Math.round(rowH * 0.46), tx = 70 + timeW(px);
     return { px, tx, two: cues.map((q) => (q.responsible ? 1 : 0) + (String(q.notes || "").trim() ? 1 : 0)) };   // linhas extras: responsável e observação ficam embaixo do nome do momento
   };
-  let rowH = Math.max(64, Math.min(104, (bottom - y) / n)), L = layout(rowH);
-  for (let k = 0; k < 2; k++) { const units = L.two.reduce((u, t) => u + 1 + 0.5 * t, 0) + (cues.length ? 0 : 1); rowH = Math.max(64, Math.min(104, (bottom - y) / units)); L = layout(rowH); }
+  let rowH = Math.max(40, Math.min(112, (bottom - y) / n)), L = layout(rowH);
+  for (let k = 0; k < 2; k++) { const units = L.two.reduce((u, t) => u + 1 + 0.5 * t, 0) + (cues.length ? 0 : 1); rowH = Math.max(40, Math.min(112, (bottom - y) / units)); L = layout(rowH); }
   const total = () => L.two.reduce((u, t) => u + 1 + 0.5 * t, 0) * rowH;
-  for (let k = 0; k < 14 && total() > bottom - y && rowH > 48; k++) { rowH *= 0.94; L = layout(rowH); }   // garante que todos os itens caibam
+  for (let k = 0; k < 14 && total() > bottom - y && rowH > 36; k++) { rowH *= 0.94; L = layout(rowH); }   // garante que todos os itens caibam
   const { px, tx } = L;
   ctx.strokeStyle = "rgba(255,255,255,.16)"; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(70, y); ctx.lineTo(W - 70, y); ctx.stroke();
