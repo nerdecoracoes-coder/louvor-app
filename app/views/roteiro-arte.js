@@ -86,27 +86,36 @@ export async function renderArt({ ev, cues, src }) {
   if (state.org?.name) { ctx.fillStyle = "#fff"; ctx.font = F(800, 42); ctx.fillText(fit(ctx, state.org.name, leftMax - nx), nx, midY + 15); }
   y += rowH1 + 4;
 
-  // nome do culto
-  ctx.fillStyle = "#fff"; ctx.font = F(800, 50);
-  const lines = wrapLines(ctx, ev.title, 940, 2);
-  y += 40;
-  for (const l of lines) { ctx.fillText(l, 70, y); y += 56; }
-  y -= 56 - 44;
-
-  // data, dia e horário (esquerda) e a palavra Roteiro (direita)
+  // data, dia e horário: ficam à direita, na linha do nome do culto
   const d = new Date(ev.starts_at), dd = String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0");
   const wd = new Intl.DateTimeFormat("pt-BR", { weekday: "short" }).format(d).replace(".", ""), hh = d.getHours(), mm = d.getMinutes();
   const tm = mm ? `${hh}h${String(mm).padStart(2, "0")}` : `${hh}h`;
-  const ph = 36;
-  ctx.fillStyle = "#fff"; ctx.font = F(800, 36); ctx.fillText("Roteiro", 70, y + 30);
-  let x = 70 + ctx.measureText("Roteiro").width + 24;
-  for (const [txt, filled] of [[dd, true], [wd, false], [tm, true]]) {
-    ctx.font = F(700, 21); const w = ctx.measureText(txt).width + 28;
-    ctx.beginPath(); ctx.roundRect(x, y, w, ph, ph / 2);
-    if (filled) { ctx.fillStyle = accent; ctx.fill(); ctx.fillStyle = "#fff"; } else { ctx.lineWidth = 3; ctx.strokeStyle = accent; ctx.stroke(); ctx.fillStyle = "#fff"; }
-    ctx.fillText(txt, x + 14, y + 26); x += w + 10;
-  }
-  y += ph + 18;
+  const ph = 36, pills = [[dd, true], [wd, false], [tm, true]];
+  ctx.font = F(700, 21);
+  const pws = pills.map(([t]) => ctx.measureText(t).width + 28), pillsW = pws.reduce((a, b) => a + b, 0) + 10 * (pills.length - 1);
+
+  // nome do culto
+  ctx.fillStyle = "#fff"; ctx.font = F(800, 50);
+  const lines = wrapLines(ctx, ev.title, W - 140 - pillsW - 24, 2);
+  y += 40;
+  const firstBase = y;
+  for (const l of lines) { ctx.fillText(l, 70, y); y += 56; }
+  y -= 56 - 44;
+  { let x = W - 70 - pillsW; const py = firstBase - 30;
+    for (const [i, [txt, filled]] of pills.entries()) {
+      ctx.font = F(700, 21); const w = pws[i];
+      ctx.beginPath(); ctx.roundRect(x, py, w, ph, ph / 2);
+      if (filled) { ctx.fillStyle = accent; ctx.fill(); ctx.fillStyle = "#fff"; } else { ctx.lineWidth = 3; ctx.strokeStyle = accent; ctx.stroke(); ctx.fillStyle = "#fff"; }
+      ctx.fillText(txt, x + 14, py + 26); x += w + 10;
+    } }
+
+  // a palavra Roteiro: mesma altura, mas na cor de destaque e com um traço embaixo
+  { ctx.font = F(800, 36); const rw = ctx.measureText("Roteiro").width;
+    const hx = /^#[0-9a-f]{6}$/i.test(accent) ? accent : null;
+    const lighten = (h) => { const n2 = parseInt(h.slice(1), 16); const m = (v) => Math.round(v + (255 - v) * 0.45); return `rgb(${m(n2 >> 16)},${m((n2 >> 8) & 255)},${m(n2 & 255)})`; };
+    ctx.fillStyle = hx ? lighten(hx) : accent; ctx.fillText("Roteiro", 70, y + 30);
+    ctx.fillStyle = accent; ctx.beginPath(); ctx.roundRect(70, y + 40, rw, 6, 3); ctx.fill(); }
+  y += ph + 26;
 
   // roteiro
   const bottom = H - 70, n = Math.max(1, cues.length);
